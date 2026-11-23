@@ -1290,7 +1290,16 @@ document.addEventListener('submit',(e)=>{
   renderTop();
   const ok=CFG.SUPABASE_URL&&CFG.SUPABASE_ANON_KEY&&!/YOUR-/.test(CFG.SUPABASE_URL+CFG.SUPABASE_ANON_KEY);
   if(!ok||!window.supabase){$('main').innerHTML='<div class="auth"><div class="card"><h1>연결 설정이 필요합니다</h1><p style="margin:0;color:var(--ink-2)">assets/config.js 에 Supabase 프로젝트 주소(SUPABASE_URL)와 공개 키(SUPABASE_ANON_KEY)를 입력하세요. 자세한 방법은 README를 참고하세요.</p></div></div>';return;}
+  /* [통합 업무 포털] 포털(doctorville.github.io/portal)에서 넘어온 1회용 로그인 토큰(#portal_th=…)으로 관리자 자동 로그인.
+     토큰은 주소에서 바로 지우고, 포털을 거치지 않으면 기존 메일 인증 로그인 그대로 */
+  const pm=APP==='admin'?/(?:^#|&)portal_th=([^&]+)/.exec(location.hash||''):null;
+  if(pm)history.replaceState(null,'',location.pathname+location.search);
   sb=window.supabase.createClient(CFG.SUPABASE_URL,CFG.SUPABASE_ANON_KEY,{auth:{persistSession:true,autoRefreshToken:true}});
+  if(pm){
+    try{await sb.auth.signOut({scope:'local'})}catch(e){}
+    const v=await sb.auth.verifyOtp({token_hash:decodeURIComponent(pm[1]),type:'magiclink'});
+    if(v.error)S.err='업무 포털 자동 로그인에 실패했습니다. 메일 인증으로 로그인하세요.';
+  }
   const {data}=await sb.auth.getSession();
   if(data&&data.session&&data.session.user){await enter(data.session.user);return;}
   renderLogin();

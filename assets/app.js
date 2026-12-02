@@ -346,11 +346,11 @@ async function doLogin(id,pw){
 }
 async function enter(user){
   let p=await loadProfile(user.id);
-  if(!p&&APP==='admin'){const c=await sb.rpc('claim_admin');if(!c.error)p=await loadProfile(user.id);}
+  if(!p){const c=await sb.rpc('claim_admin');if(!c.error)p=await loadProfile(user.id);}
   if(!p){await sb.auth.signOut();S.err='회원 정보를 찾을 수 없습니다. 관리자에게 문의하세요.';renderLogin();return;}
   if(p.status==='suspended'){await sb.auth.signOut();S.err='이용이 정지된 계정입니다. 운영팀에 문의하세요.';renderLogin();return;}
   if(APP==='admin'&&p.role!=='admin'){await sb.auth.signOut();S.err='관리자 권한이 없는 계정입니다.';renderLogin();return;}
-  if(APP==='member'&&p.role==='admin'){await sb.auth.signOut();S.err='관리자 계정은 관리자 사이트(/admin/)에서 로그인하세요.';renderLogin();return;}
+  /* [통합 업무 포털] 관리자도 신청 사이트에 로그인 가능 (관리자 권한 그대로 표시) */
   startSession(p);
 }
 async function doSignup(){
@@ -1292,7 +1292,7 @@ document.addEventListener('submit',(e)=>{
   if(!ok||!window.supabase){$('main').innerHTML='<div class="auth"><div class="card"><h1>연결 설정이 필요합니다</h1><p style="margin:0;color:var(--ink-2)">assets/config.js 에 Supabase 프로젝트 주소(SUPABASE_URL)와 공개 키(SUPABASE_ANON_KEY)를 입력하세요. 자세한 방법은 README를 참고하세요.</p></div></div>';return;}
   /* [통합 업무 포털] 포털(doctorville.github.io/portal)에서 넘어온 1회용 로그인 토큰(#portal_th=…)으로 관리자 자동 로그인.
      토큰은 주소에서 바로 지우고, 포털을 거치지 않으면 기존 메일 인증 로그인 그대로 */
-  const pm=APP==='admin'?/(?:^#|&)portal_th=([^&]+)/.exec(location.hash||''):null;
+  const pm=/(?:^#|&)portal_th=([^&]+)/.exec(location.hash||'');
   if(pm)history.replaceState(null,'',location.pathname+location.search);
   sb=window.supabase.createClient(CFG.SUPABASE_URL,CFG.SUPABASE_ANON_KEY,{auth:{persistSession:true,autoRefreshToken:true}});
   if(pm){

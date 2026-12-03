@@ -307,3 +307,18 @@ table.full tr:hover td.first{background:var(--accent-soft)}
 .hist .hh{color:var(--ink-2)}
 .hist ul{margin:4px 0 0;padding-left:16px;color:var(--ink-1, inherit)}
 .hist ul li{word-break:break-all}
+.pfi{min-width:0;padding:0 5px;font-size:10px;letter-spacing:0}
+.pfi-ext{background:#7C3AED;color:#fff}
+.grpl{display:block;font-size:10px;font-weight:600;color:var(--ink-3)}
+.bar.ext{background:color-mix(in srgb,#7C3AED 7%,var(--surface));border-color:color-mix(in srgb,#7C3AED 35%,var(--line))}
+.bar.ext.k-req,.bar.ext.k-rev,.bar.ext.k-ok,.bar.ext.k-adj{background:color-mix(in srgb,#7C3AED 14%,var(--surface));color:var(--ink);border-style:solid}
+.catgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:6px}
+.catgrid button{min-height:36px;padding:4px 8px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink-2);font-size:12px;cursor:pointer;text-align:center}
+.catgrid button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:700}
+.histwrap{overflow-x:auto}
+.histtbl{width:100%;border-collapse:collapse;font-size:12px}
+.histtbl th,.histtbl td{border:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
+.histtbl th{background:var(--surface-2);font-weight:600;white-space:nowrap}
+.histtbl td:first-child,.histtbl td:nth-child(2),.histtbl td:nth-child(3){white-space:nowrap}
+.histtbl .hb{color:var(--ink-3);text-decoration:line-through}
+.histtbl .ha{color:var(--accent);font-weight:700}

@@ -7,12 +7,25 @@ const CFG=window.DV_CONFIG||{};
 const PRICE={L:[],D:[],R:[]};
 const ST={req:{label:'신청',ch:'신'},rev:{label:'검토중',ch:'검'},ok:{label:'확정',ch:'확'},adj:{label:'조정',ch:'조'}};
 const STATUS_ORDER=['req','rev','adj','ok'];
-const TYPES=['줌 라이브세미나','현장 라이브세미나','웹심포지움'];
+const TYPES=['라이브세미나','웹심포지움'];
+const TYPE_TIME={'라이브세미나':['13:00','14:00'],'웹심포지움':['18:00','19:30']};
+const normType=t=>t==='웹심포지움'?'웹심포지움':'라이브세미나';
+/* 닥터빌 사이트 질환 카테고리(17) — 임시 목록. 실제 목록으로 교체하세요 */
+const DV_CATS=['심혈관','고혈압·이상지질혈증','당뇨병·내분비','비만·대사','호흡기','소화기','간·담도','신장·비뇨기','근골격·류마티스','통증','신경','정신건강','감염·백신','종양','피부','여성·남성 건강','기타'];
+const SURVEY_Q={'인식형':0,'리뷰형':1,'분석형':2,'적용형':3};
+const canNonAcad=()=>isAdmin()||!!(S.me&&S.me.company==='엠서클');
+const venueText=a=>(a.venue||'')+(a.rentalStart?'('+a.rentalStart+'~'+(a.rentalEnd||'')+')':'');
+const pfById=id=>(S.platforms||[]).find(p=>p.id===id)||null;
+const dvPlatform=()=>(S.platforms||[]).find(p=>p.is_doctorville)||{name:'닥터빌',short:'DV',color:'#1D4ED8',logo_url:'',is_doctorville:true};
+function pfFor(n,a){if(a&&a.platformId&&pfById(a.platformId))return pfById(a.platformId);if(Number(n)<=3)return dvPlatform();const id=(S.slotPf||{})[n];return id?pfById(id):null;}
+function pfIcon(p){if(!p)return'<span class="pfi pfi-none" title="외부 플랫폼 미지정">외부</span>';
+  if(p.logo_url)return'<img class="pfi pfi-img" src="'+esc(p.logo_url)+'" alt="'+esc(p.name)+'" title="'+esc(p.name)+'">';
+  return'<span class="pfi" style="background:'+esc(p.color||'#475569')+'" title="'+esc(p.name)+'">'+esc(p.short||p.name.slice(0,2))+'</span>';}
+function surveyItem(f){return (f.leadItem||'').trim()||((f.items||[]).find(x=>x.trim())||'').trim();}
 const MODES=['생방송','재송출','녹화','녹화송출'];
 const SURVEYS=['인식형','리뷰형','분석형','적용형'];
 const PROGRESS=['진행예정','진행완료','연기','취소'];
 const SURVEY_ST=['준비중','진행중','마감','결과전달'];
-const MEAL_TIME={L:['12:00','13:00'],D:['19:00','20:00']};
 const timeText=a=>a.startTime&&a.endTime?a.startTime+'~'+a.endTime:(a.startTime||a.adm.time||'');
 const surveyStText=a=>a.surveyStatus||(a.surveyOn?'준비 전':'해당 없음');
 const DOW=['월','화','수','목','금'];
@@ -38,7 +51,7 @@ function admField(pre,id,label,ph,val){
 function vendorSelect(idAttr,cur){return '<select id="'+idAttr+'"><option value="">미배정</option>'+S.vendors.map(v=>'<option value="'+v.id+'"'+(v.id===cur?' selected':'')+'>'+esc(v.name)+'</option>').join('')+'</select>';}
 
 let sb=null;
-const S={vendors:[],vpoll:null,mem:{list:[],q:'',role:'all',st:'all',loaded:false},memDrawer:null,me:null,user:null,view:'login',tab:'cal',y:0,m:0,apps:{},locks:new Set(),sel:null,mode:null,form:null,editing:false,confirmCancel:false,notis:[],chan:null,err:'',busy:false,
+const S={platforms:[],slotPf:{},bank:[],vendors:[],vpoll:null,mem:{list:[],q:'',role:'all',st:'all',loaded:false},memDrawer:null,me:null,user:null,view:'login',tab:'cal',y:0,m:0,apps:{},locks:new Set(),sel:null,mode:null,form:null,editing:false,confirmCancel:false,notis:[],chan:null,err:'',busy:false,
   customCos:[],su:{coMode:'search',coQ:'',coSel:''},al:{scope:'month',y:0,m:0,from:'',to:'',q:'',st:'all'},drawer:null,pref:null};
 
 const $=(id)=>document.getElementById(id);
@@ -55,7 +68,7 @@ const nOrBlank=(v)=>(v===''||v==null)?'':(isNaN(Number(v))?v:Number(v));
 (function(){const d=new Date();d.setMonth(d.getMonth()+1);S.y=S.al.y=d.getFullYear();S.m=S.al.m=d.getMonth();})();
 let toastT=null;
 function toast(msg){const t=$('toast');t.textContent=msg;t.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>{t.hidden=true;},3600);}
-function typeTag(t){if(t==='웹심포지움')return'<span class="tag sympo">심포</span>';if(t==='현장 라이브세미나')return'<span class="tag site">현장</span>';return'<span class="tag zoom">줌</span>';}
+function typeTag(t){if(t==='웹심포지움')return'<span class="tag sympo">심포</span>';return'<span class="tag zoom">라이브</span>';}
 function sortKey(k){const p=k.split('_');return p[0]+(p[1]==='L'?'0':'1')+p[2];}
 function slotLabel(key){
   const [ds,meal,n]=key.split('_');const d=new Date(ds+'T00:00:00');
@@ -70,7 +83,7 @@ function speakersText(a,sep){
   return out.join(sep);
 }
 function catKind(n){for(const k of CAT_KINDS){if(CAT_PRESET[k].includes(n))return k;}const c=(S.customCats||[]).find(x=>x.name===n);return c?c.kind:'';}
-function catLabel(n){if(!n)return'';const k=catKind(n);return k?'['+k+'] '+n:n;}
+function catLabel(n){return n||'';}
 function calcPrice(f){
   if(f.acad==='비학술')return{ok:false,excluded:true,basis:'비학술',msg:'비학술 행사는 예상 금액 산정 대상이 아닙니다.'};
   const col=f.mode==='재송출'?'R':(f.type==='웹심포지움'?'D':'L');
@@ -99,14 +112,19 @@ function fromRow(r){
   const adm={};Object.keys(ADMMAP).forEach(k=>{const v=ad[ADMMAP[k]];adm[k]=v==null?'':String(v);});
   return{id:r.id,key:r.slot_key,date:r.event_date,meal:r.meal,slot:r.slot,company:r.company,userId:r.user_id,applicant:r.applicant||'',status:r.status,acad:r.acad,type:r.type,mode:r.mode,cat:r.category||'',
     leadItem:r.lead_item||'',item:r.item||'',title:r.title,topic:r.topic||'',speakers:Array.isArray(r.speakers)?r.speakers:[],recruit:r.recruit==null?'':String(r.recruit),surveyOn:!!r.survey_on,survey:r.survey||'',
-    pm:r.pm||'',adjustNote:r.adjust_note||'',adminRegistered:!!r.admin_registered,priceList:r.price_list,vendorId:r.vendor_id==null?null:r.vendor_id,startTime:r.start_time||'',endTime:r.end_time||'',progress:r.progress||'진행예정',surveyStatus:r.survey_status||'',adm};
+    pm:r.pm||'',adjustNote:r.adjust_note||'',adminRegistered:!!r.admin_registered,priceList:r.price_list,vendorId:r.vendor_id==null?null:r.vendor_id,startTime:r.start_time||'',endTime:r.end_time||'',progress:r.progress||'진행예정',surveyStatus:r.survey_status||'',
+    venue:r.venue||'',rentalStart:r.rental_start||'',rentalEnd:r.rental_end||'',onsite:!!r.onsite_support,onsiteReason:r.onsite_reason||'',rebroadcast:!!r.rebroadcast_ok,surveyQ:Array.isArray(r.survey_questions)?r.survey_questions:[],platformId:r.platform_id==null?null:r.platform_id,adm};
 }
 function toRow(f,key){
   const [date,meal,n]=key.split('_');const p=calcPrice(f);
-  return{event_date:date,meal,slot:Number(n),acad:f.acad,type:f.type,mode:f.mode,category:f.cat,lead_item:f.leadItem.trim(),item:f.items.map(x=>x.trim()).filter(Boolean).join(', '),title:f.title.trim(),topic:f.topic.trim(),
+  return{event_date:date,meal,slot:Number(n),acad:canNonAcad()?f.acad:'학술',type:f.type,mode:f.mode,category:f.cat,lead_item:f.leadItem.trim(),item:f.items.map(x=>x.trim()).filter(Boolean).join(', '),title:f.title.trim(),topic:f.topic.trim(),
     speakers:speakersOut(f),recruit:f.recruit===''?null:parseInt(f.recruit,10),
-    survey_on:!!f.surveyOn,survey:f.surveyOn?f.survey:'',pm:f.pm.trim(),price_list:p.ok?p.v:null,start_time:f.startTime||'',end_time:f.endTime||''};
+    survey_on:!!f.surveyOn,survey:f.surveyOn?f.survey:'',pm:f.pm.trim(),price_list:p.ok?p.v:null,start_time:f.startTime||'',end_time:f.endTime||'',
+    venue:(f.venue||'').trim(),rental_start:f.rentalStart||'',rental_end:f.rentalEnd||'',onsite_support:!!f.onsite,onsite_reason:f.onsite?(f.onsiteReason||'').trim():'',rebroadcast_ok:!!f.rebroadcast,
+    survey_questions:f.surveyOn?surveyQOut(f):[]};
 }
+function surveyQOut(f){return (f.surveyQ||[]).slice(0,SURVEY_Q[f.survey]||0).map(x=>(x.q||'').trim());}
+function ensureSurveyQ(f){const n=f.surveyOn?(SURVEY_Q[f.survey]||0):0;f.surveyQ=f.surveyQ||[];while(f.surveyQ.length<n)f.surveyQ.push({mode:'bank',q:''});}
 function speakersOut(f){
   const sym=isSympo(f);const out=[];
   if(sym&&f.chair.mode==='sep'&&(f.chair.spk.trim()||f.chair.aff.trim()))out.push({role:'chair',spk:f.chair.spk.trim(),aff:f.chair.aff.trim()});
@@ -123,7 +141,7 @@ function formFromApp(x){
   const ci=sp.findIndex(s=>s.chair);
   const chair=ch?{mode:'sep',idx:-1,spk:ch.spk||'',aff:ch.aff||''}:(ci>=0?{mode:'spk',idx:ci,spk:'',aff:''}:{mode:'none',idx:-1,spk:'',aff:''});
   sp=sp.map(s=>({spk:s.spk,aff:s.aff,topic:s.topic}));
-  const f={acad:x.acad,type:x.type,mode:x.mode,company:x.company,cat:x.cat,leadItem:x.leadItem,items:x.item?x.item.split(/\s*,\s*/).filter(Boolean):[''],title:x.title,topic:x.topic,speakers:sp.length?sp:[{spk:'',aff:'',topic:''}],chair,recruit:x.recruit,surveyOn:x.surveyOn,survey:x.survey,pm:x.pm,startTime:x.startTime||'',endTime:x.endTime||''};
+  const f={acad:x.acad,type:normType(x.type),mode:x.mode,company:x.company,cat:x.cat,venue:x.venue||'',rentalStart:x.rentalStart||'',rentalEnd:x.rentalEnd||'',onsite:!!x.onsite,onsiteReason:x.onsiteReason||'',rebroadcast:!!x.rebroadcast,platformId:x.platformId,surveyQ:(x.surveyQ||[]).map(q=>({mode:S.bank.some(b=>b.question===q)?'bank':'custom',q:q})),leadItem:x.leadItem,items:x.item?x.item.split(/\s*,\s*/).filter(Boolean):[''],title:x.title,topic:x.topic,speakers:sp.length?sp:[{spk:'',aff:'',topic:''}],chair,recruit:x.recruit,surveyOn:x.surveyOn,survey:x.survey,pm:x.pm,startTime:x.startTime||'',endTime:x.endTime||''};
   if(!f.items.length)f.items=[''];
   padSympo(f);return f;
 }
@@ -145,6 +163,13 @@ function fromVendorRow(r){
     leadItem:r.lead_item||'',item:r.item||'',title:r.title,topic:r.topic||'',speakers:Array.isArray(r.speakers)?r.speakers:[],recruit:r.recruit==null?'':String(r.recruit),surveyOn:!!r.survey_on,survey:r.survey||'',
     pm:r.pm||'',adjustNote:r.adjust_note||'',adminRegistered:false,priceList:null,vendorId:null,startTime:r.start_time||'',endTime:r.end_time||'',progress:r.progress||'진행예정',surveyStatus:r.survey_status||'',adm};
 }
+async function loadPlatforms(){
+  const [a,b]=await Promise.all([sb.from('platforms').select('*').order('id'),sb.from('slot_platforms').select('*')]);
+  if(!a.error)S.platforms=a.data;if(!b.error){S.slotPf={};b.data.forEach(r=>{S.slotPf[r.slot]=r.platform_id;});}
+  if(S.tab==='cal'&&$('cal')){renderCal();renderLegend();}
+  if(S.tab==='vendors')renderVendorsPage();
+}
+async function loadBank(){const r=await sb.from('survey_bank').select('*').order('id').limit(5000);if(!r.error)S.bank=r.data;}
 async function loadVendors(){const r=await sb.from('vendors').select('*').order('name');if(!r.error)S.vendors=r.data;}
 const vendorName=(id)=>{const v=S.vendors.find(x=>x.id===id);return v?v.name:'';};
 async function refreshApps(){
@@ -303,7 +328,7 @@ function renderSignup(){
   +'<div class="fld"><label for="su-name">이름 <span class="req-mark">*</span></label><input id="su-name"></div>'
   +'<div class="fld"><span class="lbl">회사(소속) <span class="req-mark">*</span></span><div class="copick" id="coPicker"></div></div>'
   +'<div class="row2"><div class="fld"><label for="su-dept">부서</label><input id="su-dept"></div>'
-  +'<div class="fld"><label for="su-mail">이메일</label><input id="su-mail" type="email"></div></div>'
+  +'<div class="fld"><label for="su-mail">이메일 <span class="req-mark">*</span></label><input id="su-mail" type="email" placeholder="알림 메일을 받을 주소" autocomplete="email"></div></div>'
   +'<div class="err" role="alert" id="su-err" hidden></div>'
   +'<button class="btn primary" type="submit" id="su-btn">가입하고 로그인</button>'
   +'<button type="button" class="link" data-act="goLogin" style="align-self:flex-start">로그인으로 돌아가기</button>'
@@ -362,6 +387,7 @@ async function doSignup(){
   if(pw!==pw2)return fail('비밀번호 확인이 일치하지 않습니다.');
   if(!name)return fail('이름을 입력하세요.');
   if(!co)return fail('회사(소속)를 검색해 선택하거나 직접 입력하세요.');
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v('su-mail')))return fail('신청 접수·확정 안내 메일을 받을 이메일을 정확히 입력하세요.');
   $('su-btn').disabled=true;
   const r=await sb.auth.signUp({email:idEmail(id),password:pw,options:{data:{login_id:id,name,company:co,company_source:PHARMA.includes(co)?'list':'custom',dept:v('su-dept'),contact_email:v('su-mail')}}});
   if(r.error){
@@ -373,7 +399,7 @@ async function doSignup(){
 }
 function startSession(p){
   S.me=p;S.err='';S.view='app';S.tab='cal';S.sel=null;S.mode=null;S.apps={};S.locks=new Set();
-  renderTop();renderApp();if(!isVendor())loadPrices();if(isAdmin())loadVendors().then(()=>{if(S.tab==='all')renderLedger();});refreshApps();loadNotis();subscribe();
+  renderTop();renderApp();loadPlatforms();if(!isVendor()){loadPrices();loadBank();}if(isAdmin())loadVendors().then(()=>{if(S.tab==='all')renderLedger();});refreshApps();loadNotis();subscribe();
 }
 async function logout(){
   if(S.chan){sb.removeChannel(S.chan);S.chan=null;}
@@ -386,7 +412,7 @@ async function logout(){
 function renderApp(){
   if(S.tab==='cal'){
     $('main').innerHTML='<div class="toolbar"><div><h1>'+(APP==='admin'?'라이브세미나 · 웹심포지움 일정 관리':isVendor()?esc(S.me.company)+' 배정 세미나 일정':'라이브세미나 · 웹심포지움 일정 신청')+'</h1>'
-    +'<p class="sub">'+(isVendor()?'외주사 계정은 세미나를 신청할 수 없으며, 배정된 세미나만 상세 내용이 표시됩니다. 다른 일정은 흐리게 가려집니다.':'점심 · 저녁 각 5개 슬롯 중 위 3개는 신청 가능, 아래 2개는 관리자 등록 슬롯입니다.'+(APP==='admin'?' 슬롯을 눌러 상태를 바꾸거나 직접 등록하세요.':' 타사 일정은 ‘세미나 확정’으로만 표시됩니다.'))+'</p></div>'
+    +'<p class="sub">'+(isVendor()?'외주사 계정은 세미나를 신청할 수 없으며, 배정된 세미나만 상세 내용이 표시됩니다. 다른 일정은 흐리게 가려집니다.':'점심 · 저녁 각 5개 슬롯 중 위 3개는 닥터빌 송출, 아래 2개는 외부 플랫폼 단독 송출 슬롯입니다. 닥터빌 3칸이 모두 차면 ‘닥터빌 마감’으로 표시되며, 외부 플랫폼 슬롯은 계속 신청할 수 있습니다.'+(APP==='admin'?' 슬롯을 눌러 상태를 바꾸거나 직접 등록하세요.':' 타사 일정은 ‘세미나 확정’으로만 표시됩니다.'))+'</p></div>'
     +'<div class="monthnav"><button type="button" class="iconbtn" data-act="prevM" aria-label="이전 달"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button>'
     +'<div class="m" id="mlabel"></div>'
     +'<button type="button" class="iconbtn" data-act="nextM" aria-label="다음 달"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg></button></div></div>'
@@ -402,8 +428,8 @@ function renderApp(){
 }
 function renderLegend(){
   const it=(k,ch,l)=>'<span><span class="pill p-'+k+'">'+ch+'</span>'+l+'</span>';
-  $('legend').innerHTML='<b>범례</b>'+it('empty','+','빈자리')+it('req','신','신청')+it('rev','검','검토중')+it('ok','확','확정')+it('adj','조','조정')+(APP==='admin'?'':isVendor()?'<span><span class="pill p-oth">·</span><span class="blurtxt">■■ ■■■</span>배정되지 않은 일정(비공개)</span>':it('oth','·','세미나 확정(타사)'))+it('aempty','–','관리자 등록 슬롯')
-   +'<span><span class="tag zoom">줌</span>줌 라이브세미나</span><span><span class="tag site">현장</span>현장 라이브세미나</span><span><span class="tag sympo">심포</span>웹심포지움</span><span><span class="tag na">비학술</span>비학술</span><span><span class="tag adm">관리자</span>관리자 등록</span>';
+  $('legend').innerHTML='<b>범례</b>'+it('empty','+','빈자리')+it('req','신','신청')+it('rev','검','검토중')+it('ok','확','확정')+it('adj','조','조정')+(APP==='admin'?'':isVendor()?'<span><span class="pill p-oth">·</span><span class="blurtxt">■■ ■■■</span>배정되지 않은 일정(비공개)</span>':it('oth','·','세미나 확정(타사)'))+'<span>'+pfIcon(dvPlatform())+'닥터빌 송출(1~3번)</span>'+'<span>'+([4,5].map(n=>pfIcon(pfFor(n))).join(''))+'외부 플랫폼 단독 송출(4·5번)</span><span><span class="dvfull">닥터빌 마감</span>닥터빌 3칸 마감</span>'
+   +'<span><span class="tag zoom">라이브</span>라이브세미나</span><span><span class="tag sympo">심포</span>웹심포지움</span><span><span class="tag na">비학술</span>비학술</span><span><span class="tag adm">관리자</span>관리자 등록</span>';
 }
 function renderSummary(){
   const el=$('summary');if(!el)return;
@@ -417,21 +443,21 @@ function weeksOf(y,m){
   return weeks;
 }
 function bar(ds,meal,n,past){
-  const key=ds+'_'+meal+'_'+n;const a=S.apps[key];const aslot=n>=4;const taken=S.locks.has(key);
-  let k,ch,text,tags='',na='',dis=false,title;
+  const key=ds+'_'+meal+'_'+n;const a=S.apps[key];const ext=n>=4;const taken=S.locks.has(key);
+  const pf=pfFor(n,a);const pfName=pf?pf.name:'외부 플랫폼';
+  let k,ch,text,tags=pfIcon(pf),na='',dis=false,title;
   if(a){
     k=a.status;ch=ST[a.status].ch;text=(isAdmin()||isVendor()?a.company+' · ':'')+a.title;
-    if(aslot||a.adminRegistered)tags+='<span class="tag adm">관리자</span>';
+    if(a.adminRegistered)tags+='<span class="tag adm">관리자</span>';
     tags+=typeTag(a.type);if(a.acad==='비학술')na='<span class="tag na">비학술</span>';
     if(a.progress&&a.progress!=='진행예정')na+='<span class="tag pg pg-'+({'진행완료':'done','연기':'hold','취소':'cxl'}[a.progress]||'')+'">'+esc(a.progress==='진행완료'?'완료':a.progress)+'</span>';
     if(timeText(a))text=timeText(a).split('~')[0]+' '+text;
-    title=slotLabel(key)+(timeText(a)?' '+timeText(a):'')+' · '+ST[a.status].label+' · '+a.progress+' · '+a.type+' · '+a.title;
+    title=slotLabel(key)+(timeText(a)?' '+timeText(a):'')+' · '+pfName+' · '+ST[a.status].label+' · '+a.progress+' · '+a.type+' · '+a.title;
   }else if(taken&&isVendor()){
     return '<button type="button" class="bar k-oth k-blur'+(n===4?' a4':'')+'" disabled title="배정되지 않은 일정" aria-label="'+esc(slotLabel(key))+' · 배정되지 않은 일정(비공개)"><span class="pill">·</span><span class="t blurtxt" aria-hidden="true">■■■■ ■■■ ■■■■■</span></button>';
-  }else if(taken){k='oth';ch='·';text='세미나 확정';title=slotLabel(key)+' · 세미나 확정';}
-  else if(aslot){k='aempty';ch='–';text='관리자 등록 슬롯';dis=!isAdmin()||past;title=slotLabel(key)+' · 관리자 등록 슬롯';}
+  }else if(taken){k='oth';ch='·';text='세미나 확정';title=slotLabel(key)+' · '+pfName+' · 세미나 확정';}
   else if(past){k='past';ch='–';text='마감';dis=!isAdmin();title=slotLabel(key)+' · 지난 날짜';}
-  else{k='empty';ch='+';text='빈자리';dis=isVendor();title=slotLabel(key)+(isVendor()?' · 빈자리':' · 빈자리, 신청 가능');}
+  else{k=ext?'empty ext':'empty';ch='+';text=ext?'외부 송출 빈자리':'빈자리';dis=isVendor();title=slotLabel(key)+' · '+pfName+(ext?' 단독 송출':' 송출')+(isVendor()?' · 빈자리':' · 빈자리, 신청 가능');}
   return '<button type="button" class="bar k-'+k+(n===4?' a4':'')+(S.sel===key?' sel':'')+'" data-key="'+key+'"'+(dis?' disabled':'')+' title="'+esc(title)+'" aria-label="'+esc(title)+'"><span class="pill">'+ch+'</span>'+tags+'<span class="t">'+esc(text)+'</span>'+na+'</button>';
 }
 function renderCal(){
@@ -445,7 +471,8 @@ function renderCal(){
       const ds=ymd(dt);const past=ds<todayStr;
       let free=0;['L','D'].forEach(m=>{for(let n=1;n<=3;n++){const k=ds+'_'+m+'_'+n;if(!S.apps[k]&&!S.locks.has(k)&&!past)free++;}});
       h+='<div class="day'+(past?' past':'')+'"><div class="dh"><span class="dn">'+dt.getDate()+'</span><span class="free">'+(past?'지난 날짜':(isVendor()?'':'신청 잔여 '+free+'/6'))+'</span></div>';
-      ['L','D'].forEach(m=>{h+='<div class="meal"><span class="ml">'+(m==='L'?'점심':'저녁')+'</span>';for(let n=1;n<=5;n++)h+=bar(ds,m,n,past);h+='</div>';});
+      ['L','D'].forEach(m=>{let full=true;for(let n=1;n<=3;n++){const k=ds+'_'+m+'_'+n;if(!S.apps[k]&&!S.locks.has(k))full=false;}
+        h+='<div class="meal"><span class="ml">'+(m==='L'?'점심':'저녁')+(full?' <span class="dvfull">닥터빌 마감</span>':'')+'</span>';for(let n=1;n<=5;n++){if(n===4)h+='<span class="extsep">외부 플랫폼 단독 송출</span>';h+=bar(ds,m,n,past);}h+='</div>';});
       h+='</div>';
     });
     h+='</div>';
@@ -453,8 +480,9 @@ function renderCal(){
   el.innerHTML=h;
 }
 function blankForm(key){
-  const meal=key.split('_')[1];
-  const f={acad:'학술',type:meal==='D'?'웹심포지움':'줌 라이브세미나',mode:'생방송',company:isAdmin()?'':S.me.company,cat:'',leadItem:'',items:[''],title:'',topic:'',speakers:[{spk:'',aff:'',topic:''}],chair:{mode:'none',idx:-1,spk:'',aff:''},recruit:'',surveyOn:false,survey:'',pm:'',startTime:MEAL_TIME[meal][0],endTime:MEAL_TIME[meal][1]};
+  const meal=key.split('_')[1],n=Number(key.split('_')[2]);const type=meal==='D'?'웹심포지움':'라이브세미나';
+  const f={acad:'학술',type,mode:'생방송',company:isAdmin()?'대웅제약':S.me.company,cat:'',leadItem:'',items:[''],title:'',topic:'',speakers:[{spk:'',aff:'',topic:''}],chair:{mode:'none',idx:-1,spk:'',aff:''},recruit:'7000',surveyOn:false,survey:'',surveyQ:[],pm:'',
+    startTime:TYPE_TIME[type][0],endTime:TYPE_TIME[type][1],venue:type==='라이브세미나'?'zoom':'',rentalStart:'',rentalEnd:'',onsite:false,onsiteReason:'',rebroadcast:false,platformId:n>=4?((S.slotPf||{})[n]||null):null};
   padSympo(f);return f;
 }
 function selectSlot(key){
@@ -598,17 +626,32 @@ async function saveCustomCat(name,kind){
 function formHtml(){
   const f=S.form;const n=Number(S.sel.split('_')[2]);
   let h='<form class="pb" id="appForm" novalidate>';
-  h+='<div class="acadbox"><span class="lbl">학술 구분 <span class="req-mark">*</span></span><div class="pills">'+['학술','비학술'].map(x=>'<button type="button" data-pick="acad:'+x+'" aria-pressed="'+(f.acad===x)+'">'+x+'</button>').join('')+'</div>'
+  ensureSurveyQ(f);const live=f.type==='라이브세미나';
+  if(canNonAcad())h+='<div class="acadbox"><span class="lbl">학술 구분 <span class="req-mark">*</span></span><div class="pills">'+['학술','비학술'].map(x=>'<button type="button" data-pick="acad:'+x+'" aria-pressed="'+(f.acad===x)+'">'+x+'</button>').join('')+'</div>'
    +(f.acad==='비학술'?'<span style="font-size:12px;color:var(--ink-2)">비학술 행사는 예상 금액이 산정되지 않습니다.</span>':'')+'</div>';
-  if(n>=4)h+='<div class="note info">관리자 등록 슬롯입니다. 신청 회사를 지정해 등록하세요.</div>';
+  {const pf=pfFor(n,{platformId:f.platformId});
+   h+='<div class="note info pfnote">'+pfIcon(pf)+'<span>'+(n>=4?'<b>외부 플랫폼 단독 송출</b> 슬롯입니다 · 송출: '+esc(pf?pf.name:'플랫폼 미지정(관리자 지정 예정)'):'<b>닥터빌</b> 송출 슬롯입니다.')+'</span></div>';
+   if(isAdmin()&&n>=4)h+='<div class="fld"><label for="f-pf">송출 플랫폼</label><select id="f-pf"><option value="">미지정</option>'+S.platforms.filter(p=>!p.is_doctorville).map(p=>'<option value="'+p.id+'"'+(p.id===f.platformId?' selected':'')+'>'+esc(p.name)+'</option>').join('')+'</select></div>';}
   h+='<div class="row2"><div class="fld"><label for="f-type">유형</label><select id="f-type" data-f="type">'+opt(TYPES,f.type)+'</select></div>'
    +'<div class="fld"><label for="f-mode">송출형태</label><select id="f-mode" data-f="mode">'+opt(MODES,f.mode)+'</select></div></div>';
   h+='<div class="row2"><div class="fld"><label for="f-st">시작 시간 <span class="req-mark">*</span></label><input id="f-st" type="time" step="300" data-f="startTime" value="'+esc(f.startTime)+'"></div>'
    +'<div class="fld"><label for="f-et">종료 시간 <span class="req-mark">*</span></label><input id="f-et" type="time" step="300" data-f="endTime" value="'+esc(f.endTime)+'"></div></div>';
+  h+='<span class="fhint">유형을 고르면 기본 시간이 들어갑니다 (라이브세미나 13:00~14:00 · 웹심포지움 18:00~19:30).</span>';
   if(isAdmin())h+=tbarHtml(f,S.sel.split('_')[1]);
   h+='<div class="row2"><div class="fld"><label for="f-co">회사</label><input id="f-co" data-f="company" value="'+esc(f.company)+'"'+(isAdmin()&&!S.editing?' placeholder="신청 회사명" list="co-list"':' readonly')+'>'+(isAdmin()?'<datalist id="co-list">'+PHARMA.concat(S.customCos).map(c=>'<option value="'+esc(c)+'"></option>').join('')+'</datalist>':'')+'</div>'
    +'<div class="fld"><label for="f-lead">리드 품목</label><input id="f-lead" data-f="leadItem" placeholder="대표 품목" value="'+esc(f.leadItem)+'"></div></div>';
-  h+='<div class="box"><span class="lbl">카테고리 <span style="font-weight:400;color:var(--ink-3)">· 질환별 또는 진료과</span></span><div id="catPicker" class="copicker"></div></div>';
+  {const rs=toMin(f.startTime);const lim=rs!=null&&rs>=180?toHM(rs-180):'';
+   h+='<div class="box"><span class="lbl">행사 장소 · 대관 시간</span>';
+   if(live){h+='<div class="venuefix">'+(f.onsite?'현장 지원 진행':'<b>zoom</b> (라이브세미나 기본 장소)')+'</div>'
+     +'<label class="chk"><input type="checkbox" id="f-onsite"'+(f.onsite?' checked':'')+'>현장 지원이 필요합니다</label>';
+     if(f.onsite)h+='<div class="fld"><label for="f-onr">현장 지원 사유 <span class="req-mark">*</span></label><textarea id="f-onr" data-f="onsiteReason" placeholder="예) 연자 요청으로 병원 강당에서 진행">'+esc(f.onsiteReason)+'</textarea></div>';}
+   if(!live||f.onsite){
+     h+='<div class="fld"><label for="f-venue">행사 장소</label><input id="f-venue" data-f="venue" placeholder="예) 본관 8층 컨퍼런스 2" value="'+esc(f.venue==='zoom'?'':f.venue)+'"></div>'
+      +'<div class="row2"><div class="fld"><label for="f-rs">대관 시작</label><input id="f-rs" type="time" step="300" data-f="rentalStart" value="'+esc(f.rentalStart)+'"></div>'
+      +'<div class="fld"><label for="f-re">대관 종료</label><input id="f-re" type="time" step="300" data-f="rentalEnd" value="'+esc(f.rentalEnd)+'"></div></div>'
+      +'<span class="fhint">대관 시작은 행사 시작 3시간 전'+(lim?' (<b>'+lim+'</b>)':'')+' 이전으로 입력하세요. 표시 예: 본관 8층 컨퍼런스 2(15:00~20:00)</span>';}
+   h+='</div>';}
+  h+='<div class="fld"><label for="f-cat">카테고리</label><select id="f-cat" data-f="cat"><option value="">닥터빌 질환 카테고리 선택</option>'+DV_CATS.concat(f.cat&&!DV_CATS.includes(f.cat)?[f.cat]:[]).map(c=>'<option'+(c===f.cat?' selected':'')+'>'+esc(c)+'</option>').join('')+'</select></div>';
   h+='<div class="box"><span class="lbl">품목</span>';
   f.items.forEach((it,i)=>{
     h+='<div class="sprow"><span class="no">'+(i+1)+'</span><div class="fld" style="flex:1 1 0"><label for="it-'+i+'" class="sr">품목 '+(i+1)+'</label><input id="it-'+i+'" data-it="'+i+'" placeholder="제품명 / 성분명" value="'+esc(it)+'"></div>'
@@ -616,8 +659,9 @@ function formHtml(){
   });
   if(f.items.length<MAX_ITEMS)h+='<button type="button" class="btn dashed" data-act="addItem">+ 품목 추가</button>';
   h+='</div>';
-  h+='<div class="fld"><label for="f-title">행사명 <span class="req-mark">*</span></label><input id="f-title" data-f="title" placeholder="행사명을 입력하세요" value="'+esc(f.title)+'"></div>';
-  h+='<div class="fld"><label for="f-topic">연제</label><input id="f-topic" data-f="topic" placeholder="강의 제목" value="'+esc(f.topic)+'"></div>';
+  const tHtml='<div class="fld"><label for="f-title">행사명'+(live?' <span style="font-weight:400;color:var(--ink-3)">(비우면 연제로 저장)</span>':' <span class="req-mark">*</span>')+'</label><input id="f-title" data-f="title" placeholder="행사명을 입력하세요" value="'+esc(f.title)+'"></div>';
+  const pHtml='<div class="fld"><label for="f-topic">연제 <span class="req-mark">*</span></label><input id="f-topic" data-f="topic" placeholder="강의 제목" value="'+esc(f.topic)+'"></div>';
+  h+=live?pHtml+tHtml:tHtml+pHtml;
   const sym=isSympo(f),minSp=sym?2:1;
   h+='<div class="box"><span class="lbl">'+(sym?'연자 · 소속 · 주제 <span style="font-weight:400;color:var(--ink-3)">· 웹심포지움은 연자 2명 기본</span>':'연자 · 소속')+'</span>';
   f.speakers.forEach((s,i)=>{
@@ -643,8 +687,19 @@ function formHtml(){
   h+='<div class="row2"><div class="fld"><label for="f-rec">모집 인원 수</label><input id="f-rec" data-f="recruit" type="number" inputmode="numeric" min="0" step="100" placeholder="예) 3000" value="'+esc(f.recruit)+'"></div>'
    +'<div class="fld"><label for="f-pm">담당PM</label><input id="f-pm" data-f="pm" placeholder="이름 / 연락처" value="'+esc(f.pm)+'"></div></div>';
   h+='<div class="box" style="background:var(--surface)"><label class="chk"><input type="checkbox" id="f-survey"'+(f.surveyOn?' checked':'')+'>심화설문 신청</label>';
-  if(f.surveyOn)h+='<span style="font-size:12px;color:var(--ink-2)">설문 유형을 하나 선택하세요 <span class="req-mark">*</span></span><div class="pills">'+SURVEYS.map(x=>'<button type="button" data-pick="survey:'+x+'" aria-pressed="'+(f.survey===x)+'">'+x+'</button>').join('')+'</div>';
+  if(f.surveyOn){h+='<span style="font-size:12px;color:var(--ink-2)">설문 유형을 하나 선택하세요 <span class="req-mark">*</span> · 주관식 문항: 인식형 0 · 리뷰형 1 · 분석형 2 · 적용형 3</span><div class="pills">'+SURVEYS.map(x=>'<button type="button" data-pick="survey:'+x+'" aria-pressed="'+(f.survey===x)+'">'+x+'</button>').join('')+'</div>';
+    const nq=SURVEY_Q[f.survey]||0;
+    if(nq){const item=surveyItem(f),co=isAdmin()?f.company.trim():S.me.company;
+      const bank=S.bank.filter(b=>b.company===co&&b.item===item&&b.survey_type===f.survey);
+      h+='<span class="fhint">'+(item?'품목 <b>'+esc(item)+'</b>의 '+esc(f.survey)+' 문항은행에서 '+nq+'개를 고르세요. 원하는 문항이 없으면 ‘직접 작성’ — 작성한 문항은 문항은행에 자동으로 추가됩니다.':'리드 품목(또는 품목)을 입력하면 해당 품목의 문항은행에서 고를 수 있습니다. 지금은 직접 작성할 수 있습니다.')+'</span>';
+      for(let i=0;i<nq;i++){const x=f.surveyQ[i];const inBank=bank.some(b=>b.question===x.q);const mode=(x.mode==='custom'||(x.q&&!inBank))?'custom':'bank';
+        h+='<div class="fld"><label for="sq-'+i+'">주관식 문항 '+(i+1)+' <span class="req-mark">*</span></label><select id="sq-'+i+'" data-sqsel="'+i+'"><option value="">문항 선택</option>'
+         +bank.map(b=>'<option value="b'+b.id+'"'+(mode==='bank'&&b.question===x.q?' selected':'')+'>'+esc(b.question)+'</option>').join('')
+         +'<option value="__custom"'+(mode==='custom'?' selected':'')+'>✎ 직접 작성</option></select>'
+         +(mode==='custom'?'<textarea data-sq="'+i+'" aria-label="주관식 문항 '+(i+1)+' 직접 작성" placeholder="문항을 입력하세요">'+esc(x.q)+'</textarea>':'')+'</div>';}
+    }}
   h+='</div>';
+  h+='<div class="box" style="background:var(--surface)"><label class="chk"><input type="checkbox" id="f-rebro"'+(f.rebroadcast?' checked':'')+'>재송출 동의 — 행사 후 재송출 편성에 이 세미나를 활용하는 데 동의합니다</label></div>';
   h+='<div class="price" id="price">'+priceHtml()+'</div>';
   if(S.err)h+='<div class="err" role="alert">'+esc(S.err)+'</div>';
   h+='<button type="submit" class="btn primary" id="f-submit"'+(S.busy?' disabled':'')+'>'+(S.editing?'수정 내용 저장':(isAdmin()?'이 슬롯에 등록하기':'이 슬롯으로 신청하기'))+'</button>';
@@ -661,7 +716,8 @@ function detailHtml(){
   h+='<div class="steps">'+STATUS_ORDER.map((k,i)=>{let on=i<=cur;if(a.status==='ok'&&k==='adj')on=false;return '<div class="s'+(i===cur?' cur':'')+'"><span class="c'+(on?' p-'+k:'')+'"'+(on?' style="border-color:transparent"':'')+'>'+(i+1)+'</span>'+ST[k].label+'</div>';}).join('')+'</div>';
   if(a.adjustNote)h+='<div class="note adj">'+esc(a.adjustNote)+'</div>';
   const sp=speakersText(a,'\n')||'-';
-  const rows=[['진행 시간',timeText(a)||'-'],['웨비나 진행',a.progress],['설문 진행',surveyStText(a)],['학술 구분',a.acad],['회사',a.company],['신청자',a.applicant||'-'],['카테고리',catLabel(a.cat)||'-'],['리드 품목',a.leadItem||'-'],['품목',a.item||'-'],['행사명',a.title],['연제',a.topic||'-'],[isSympo(a)?'좌장 · 연자 · 주제':'연자 · 소속',sp],['모집 인원',a.recruit?fmtN(a.recruit)+'명':'-'],['심화설문',a.surveyOn?'신청 · '+a.survey:'미신청'],['담당PM',a.pm||'-']];
+  const pf=pfFor(a.slot,a);
+  const rows=[['송출 플랫폼',pf?pf.name:'외부 플랫폼(미지정)'],['진행 시간',timeText(a)||'-'],['행사 장소',venueText(a)||'-']].concat(a.onsite?[['현장 지원',a.onsiteReason||'필요']]:[]).concat([['재송출 동의',a.rebroadcast?'동의':'미동의'],['웨비나 진행',a.progress],['설문 진행',surveyStText(a)],['학술 구분',a.acad],['회사',a.company],['신청자',a.applicant||'-'],['카테고리',catLabel(a.cat)||'-'],['리드 품목',a.leadItem||'-'],['품목',a.item||'-'],['행사명',a.title],['연제',a.topic||'-'],[isSympo(a)?'좌장 · 연자 · 주제':'연자 · 소속',sp],['모집 인원',a.recruit?fmtN(a.recruit)+'명':'-'],['심화설문',a.surveyOn?'신청 · '+a.survey:'미신청']]).concat(a.surveyQ&&a.surveyQ.length?[['설문 문항',a.surveyQ.map((q,i)=>(i+1)+'. '+q).join('\n')]]:[]).concat([['담당PM',a.pm||'-']]);
   if(isAdmin())rows.push(['진행업체',vendorName(a.vendorId)||'미배정']);
   h+='<dl class="kv">'+rows.map(r=>'<div><dt>'+r[0]+'</dt><dd>'+esc(r[1])+'</dd></div>').join('')+'</dl>';
   h+='<div class="note info" style="display:flex;justify-content:space-between;align-items:baseline;gap:8px"><span>예상 금액</span><b style="font-size:18px;font-variant-numeric:tabular-nums">'+p+'</b></div>';
@@ -681,11 +737,12 @@ function detailHtml(){
      +'<div class="fld"><label for="adm-pg">웨비나 진행</label><select id="adm-pg">'+opt(PROGRESS,a.progress)+'</select></div></div>'
      +'<div class="row2"><div class="fld"><label for="adm-ss">설문 진행</label><select id="adm-ss"><option value="">'+(a.surveyOn?'준비 전':'해당 없음')+'</option>'+opt(SURVEY_ST,a.surveyStatus)+'</select></div>'
      +'<div class="fld"><label for="adm-vendor">진행업체</label>'+vendorSelect('adm-vendor',a.vendorId)+'</div></div>'
+     +(a.slot>=4?'<div class="fld"><label for="adm-pf">송출 플랫폼</label><select id="adm-pf"><option value="">미지정</option>'+S.platforms.filter(p=>!p.is_doctorville).map(p=>'<option value="'+p.id+'"'+(p.id===a.platformId?' selected':'')+'>'+esc(p.name)+'</option>').join('')+'</select></div>':'')
      +'<div class="row2">'+admField('ad-','cid','CID','',a.adm.cid)+admField('ad-','manager','행사 담당자','이름 / 연락처',a.adm.manager)+'</div>'
      +'<div class="fld"><label for="adm-note">조정 · 안내 메모</label><textarea id="adm-note" placeholder="조정 사유나 안내 내용 (신청자 화면에 표시)">'+esc(a.adjustNote||'')+'</textarea></div>'
      +'<span style="font-size:12px;color:var(--ink-3)">신청 상태 · 웨비나 진행 · 설문 진행이 바뀌면 신청자에게, 진행업체를 배정하면 해당 업체 계정에 알림이 갑니다. 진행업체 등록은 ‘진행업체’ 메뉴.</span></div>';
     h+='<div class="adminbox"><span class="lbl">운영 결과</span>'
-     +'<div class="row2">'+admField('ad-','channel','채널','예) 줌 / 유튜브',a.adm.channel)+admField('ad-','place','장소','예) 스튜디오',a.adm.place)+'</div>'
+     +'<div class="row2">'+admField('ad-','channel','채널','예) 줌 / 유튜브',a.adm.channel)+'<div class="fld"><span class="lbl">장소(신청서)</span><div class="venuefix">'+esc(venueText(a)||a.adm.place||'-')+'</div></div></div>'
      +'<div class="row2">'+admField('ad-','applicants','신청자 수','',a.adm.applicants)+admField('ad-','attendees','참석자 수','',a.adm.attendees)+'</div>'
      +'<div class="row2">'+admField('ad-','surveyParticipants','설문 참여자 수','',a.adm.surveyParticipants)+admField('ad-','questions','질문','예) 12건',a.adm.questions)+'</div>'
      +'<div class="row2">'+admField('ad-','replay','다시보기 여부','',a.adm.replay)+admField('ad-','surveyPaid','심화설문 지급 여부','',a.adm.surveyPaid)+'</div>'
@@ -694,12 +751,20 @@ function detailHtml(){
     const fin=[['기본 금액',typeof bp==='number'?won(bp):(bp||'')],['심화설문 지급',a.adm.surveyPay!==''?won(Number(a.adm.surveyPay)):''],['심화설문 청구',a.adm.surveyBill!==''?won(Number(a.adm.surveyBill)):''],['최종 금액',fp!==''?won(fp):'']];
     h+='<div class="adminbox"><span class="lbl">정산</span><dl class="kv">'+fin.map(r=>'<div><dt>'+r[0]+'</dt><dd>'+esc(r[1]||'-')+'</dd></div>').join('')+'</dl>'
      +'<button type="button" class="btn" data-rec="'+S.sel+'">정산 · 전체 기록 입력</button></div>';
+    h+='<div class="adminbox"><span class="lbl">수정 이력</span><div id="histBox"><button type="button" class="btn" data-act="histLoad">수정 이력 보기</button></div></div>';
   }
   return h+'</div>';
 }
 async function submitForm(){
   const f=S.form;const key=S.sel;
-  if(!f.title.trim()){S.err='행사명을 입력해 주세요.';renderPanel();$('f-title')&&$('f-title').focus();return;}
+  const live=f.type==='라이브세미나';
+  if(!f.topic.trim()){S.err='연제를 입력해 주세요.';renderPanel();$('f-topic')&&$('f-topic').focus();return;}
+  if(!live&&!f.title.trim()){S.err='웹심포지움은 행사명을 입력해 주세요.';renderPanel();$('f-title')&&$('f-title').focus();return;}
+  if(live&&f.onsite&&!f.onsiteReason.trim()){S.err='현장 지원 사유를 입력해 주세요.';renderPanel();$('f-onr')&&$('f-onr').focus();return;}
+  if(live&&!f.onsite)f.venue='zoom';
+  if(f.rentalStart&&f.startTime){const lim=toMin(f.startTime)-180;if(toMin(f.rentalStart)>lim){S.err='대관 시작 시간은 행사 시작 3시간 전('+toHM(Math.max(0,lim))+') 이전이어야 합니다.';renderPanel();return;}}
+  if(f.rentalStart&&f.rentalEnd&&f.rentalEnd<=f.rentalStart){S.err='대관 종료 시간은 대관 시작보다 늦어야 합니다.';renderPanel();return;}
+  if(f.surveyOn&&f.survey){const qs=surveyQOut(f);if(qs.some(q=>!q)){S.err=f.survey+'은(는) 주관식 문항 '+qs.length+'개를 모두 고르거나 작성해야 합니다.';renderPanel();return;}}
   if(isAdmin()&&!f.company.trim()){S.err='신청 회사를 입력해 주세요.';renderPanel();return;}
   if(!f.startTime||!f.endTime){S.err='진행 시간(시작 · 종료)을 입력해 주세요.';renderPanel();return;}
   if(f.endTime<=f.startTime){S.err='종료 시간은 시작 시간보다 늦어야 합니다.';renderPanel();return;}
@@ -709,23 +774,25 @@ async function submitForm(){
   const row=toRow(f,key);let r;
   if(S.editing){
     const old=S.apps[key];
-    if(isAdmin())row.company=f.company.trim();
+    if(isAdmin()){row.company=f.company.trim();if(old.slot>=4)row.platform_id=f.platformId||null;}
     r=await sb.from('applications').update(row).eq('id',old.id).select().single();
   }else{
-    if(isAdmin()){row.company=f.company.trim();row.user_id=S.me.id;row.status='ok';row.applicant=S.me.name;}
+    if(isAdmin()){row.company=f.company.trim();row.user_id=S.me.id;row.status='ok';row.applicant=S.me.name;if(Number(key.split('_')[2])>=4)row.platform_id=f.platformId||null;}
     else{row.company=S.me.company;row.user_id=S.me.id;}
     row.slot_key=key;
     r=await sb.from('applications').insert(row).select().single();
   }
   S.busy=false;
   if(r.error){S.err=errMsg(r.error,'저장하지 못했습니다. 잠시 후 다시 시도하세요.');renderPanel();return;}
-  if(f.cat&&f.catNewKind)saveCustomCat(f.cat,f.catNewKind);
+  if(f.surveyOn&&(SURVEY_Q[f.survey]||0)){const item=surveyItem(f),co=r.data.company;
+    const rows=(f.surveyQ||[]).slice(0,SURVEY_Q[f.survey]).filter(x=>x.q.trim()&&!S.bank.some(b=>b.company===co&&b.item===item&&b.survey_type===f.survey&&b.question===x.q.trim())).map(x=>({company:co,item,survey_type:f.survey,question:x.q.trim(),created_by:S.me.id}));
+    if(item&&rows.length){await sb.from('survey_bank').upsert(rows,{onConflict:'company,item,survey_type,question',ignoreDuplicates:true});loadBank();}}
   const was=S.editing;S.editing=false;S.mode='detail';
   S.apps[key]=Object.assign(fromRow(r.data),{adm:(S.apps[key]&&S.apps[key].adm)||fromRow(r.data).adm});S.locks.add(key);
   toast(was?'수정 내용을 저장했습니다.':(isAdmin()?'일정을 등록했습니다.':'신청이 접수되었습니다.'));
   renderCal();renderPanel();renderSummary();
 }
-const AD_FIELDS=['cid','manager','channel','place','applicants','attendees','surveyParticipants','questions','replay','surveyPaid'];
+const AD_FIELDS=['cid','manager','channel','applicants','attendees','surveyParticipants','questions','replay','surveyPaid'];
 async function adminSave(){
   const a=S.apps[S.sel];const st=$('adm-st').value,note=$('adm-note').value.trim(),pg=$('adm-pg').value,ss=$('adm-ss').value;
   const vid=$('adm-vendor').value===''?null:Number($('adm-vendor').value);
@@ -740,11 +807,28 @@ async function adminSave(){
     if(r0.error){toast(errMsg(r0.error,'운영 정보를 저장하지 못했습니다.'));return;}
   }
   const ch=st!==a.status||pg!==a.progress||ss!==a.surveyStatus;
-  if(ch||note!==a.adjustNote||vid!==a.vendorId){
-    const r=await sb.from('applications').update({status:st,adjust_note:note,progress:pg,survey_status:ss,vendor_id:vid}).eq('id',a.id);
+  const pfv=$('adm-pf')?($('adm-pf').value===''?null:Number($('adm-pf').value)):a.platformId;
+  if(ch||note!==a.adjustNote||vid!==a.vendorId||pfv!==a.platformId){
+    const r=await sb.from('applications').update({status:st,adjust_note:note,progress:pg,survey_status:ss,vendor_id:vid,platform_id:pfv}).eq('id',a.id);
     if(r.error){toast(errMsg(r.error,'저장하지 못했습니다. 다시 시도하세요.'));return;}
   }
   toast(ch?'저장했습니다. 신청자에게 알림이 갑니다.':'저장했습니다.');scheduleRefresh();
+}
+const FIELD_LABEL={status:'신청 상태',acad:'학술 구분',type:'유형',mode:'송출형태',category:'카테고리',lead_item:'리드 품목',item:'품목',title:'행사명',topic:'연제',speakers:'연자·좌장',recruit:'모집 인원',survey_on:'심화설문',survey:'설문 유형',survey_questions:'설문 문항',pm:'담당PM',adjust_note:'조정 메모',company:'회사',start_time:'시작 시간',end_time:'종료 시간',progress:'웨비나 진행',survey_status:'설문 진행',vendor_id:'진행업체',venue:'행사 장소',rental_start:'대관 시작',rental_end:'대관 종료',onsite_support:'현장 지원',onsite_reason:'현장 지원 사유',rebroadcast_ok:'재송출 동의',platform_id:'송출 플랫폼',price_list:'예상 금액',
+  cid:'CID',manager:'행사 담당자',channel:'채널',place:'장소(관리자)',applicants:'신청자 수',attendees:'참석자 수',survey_participants:'설문 참여자 수',privacy:'개인정보동의',questions:'질문',replay:'다시보기',survey_paid:'심화설문 지급 여부',base_price:'기본 금액',survey_pay:'심화설문 지급',survey_bill:'심화설문 청구',final_price:'최종 금액',time_text:'시간(관리자)',survey_dist:'설문 배포',vendor:'업체',pm_internal:'PM(내부)'};
+const HIST_SKIP=new Set(['slot_key','user_id','applicant','admin_registered','event_date','meal','slot','created_at','id','application_id']);
+function histVal(k,v){if(v==null||v==='')return'(빈칸)';if(k==='status')return ST[v]?ST[v].label:v;if(k==='platform_id'){const p=pfById(v);return p?p.name:String(v);}if(k==='vendor_id')return vendorName(v)||String(v);
+  if(k==='speakers'&&Array.isArray(v))return v.map(x=>(x.role==='chair'?'[좌장] ':'')+(x.spk||'')+(x.aff?'('+x.aff+')':'')+(x.topic?' – '+x.topic:'')).join(', ')||'(없음)';
+  if(Array.isArray(v))return v.join(' / ')||'(없음)';if(typeof v==='boolean')return v?'예':'아니오';const t=typeof v==='object'?JSON.stringify(v):String(v);return t.length>120?t.slice(0,120)+'…':t;}
+async function loadHistory(){
+  const a=S.apps[S.sel];const box=$('histBox');if(!a||!box)return;box.innerHTML='<span class="fhint">불러오는 중…</span>';
+  const r=await sb.from('application_history').select('*').eq('application_id',a.id).order('created_at',{ascending:false}).limit(200);
+  if(r.error){box.innerHTML='<span class="fhint">수정 이력을 불러오지 못했습니다.</span>';return;}
+  if(!r.data.length){box.innerHTML='<span class="fhint">기록된 수정 이력이 없습니다. (이력 기능 적용 이후 변경분부터 기록됩니다)</span>';return;}
+  const AL={insert:'신청 접수',update:'신청 내용 변경',delete:'삭제',admin:'운영 기록 변경'};
+  box.innerHTML='<ol class="hist">'+r.data.map(x=>{const d=new Date(x.created_at);const ts=d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())+' '+pad(d.getHours())+':'+pad(d.getMinutes());
+    const ch=Object.entries(x.changes||{}).filter(([k])=>!HIST_SKIP.has(k)&&FIELD_LABEL[k]).map(([k,[o,n]])=>x.action==='insert'?'':'<li><b>'+esc(FIELD_LABEL[k])+'</b> '+esc(histVal(k,o))+' → '+esc(histVal(k,n))+'</li>').join('');
+    return '<li><div class="hh"><b>'+esc(x.actor_name||'알 수 없음')+'</b> · '+ts+' · '+esc(AL[x.action]||x.action)+'</div>'+(ch?'<ul>'+ch+'</ul>':'')+'</li>';}).join('')+'</ol>';
 }
 async function saveProgress(){
   const a=S.apps[S.sel];const pg=$('pg-sel').value;if(pg===a.progress){toast('바뀐 내용이 없습니다.');return;}
@@ -801,12 +885,12 @@ function renderVendorList(){
 /* ---------- admin ledger ---------- */
 const MONEY=new Set(['기본 금액','심화설문 지급','심화설문 청구','최종 금액']);
 const NUMS=new Set(['모집 인원','신청자 수','참석자 수','설문 참여자 수']);
-const WRAP=new Set(['행사명','연제','강사명(소속)']);
+const WRAP=new Set(['행사명','연제','강사명(소속)','설문 문항','장소·대관','현장 지원']);
 const COLS=[
  ['no.',(a,k,i)=>i+1],['상태',a=>ST[a.status].label],['웨비나 진행',a=>a.progress],['일시',a=>a.date],['시간',a=>timeText(a)||((a.meal==='L'?'점심':'저녁')+' '+a.slot+'번')],
- ['CID',a=>a.adm.cid],['설문 진행',a=>surveyStText(a)],['설문 배포',a=>a.adm.surveyDist],['유형',a=>a.type],['송출형태',a=>a.mode],['진행업체',a=>vendorName(a.vendorId)||a.adm.vendor],['채널',a=>a.adm.channel],['장소',a=>a.adm.place],['행사 담당자',a=>a.adm.manager],
+ ['CID',a=>a.adm.cid],['설문 진행',a=>surveyStText(a)],['설문 배포',a=>a.adm.surveyDist],['유형',a=>a.type],['송출형태',a=>a.mode],['송출 플랫폼',a=>{const p=pfFor(a.slot,a);return p?p.name:'외부(미지정)';}],['진행업체',a=>vendorName(a.vendorId)||a.adm.vendor],['채널',a=>a.adm.channel],['장소·대관',a=>venueText(a)||a.adm.place],['현장 지원',a=>a.onsite?(a.onsiteReason||'필요'):''],['재송출 동의',a=>a.rebroadcast?'동의':'미동의'],['행사 담당자',a=>a.adm.manager],
  ['구분',a=>a.acad],['회사',a=>a.company],['카테고리',a=>catLabel(a.cat)],['리드 품목',a=>a.leadItem],['품목',a=>a.item],['PM(내부)',a=>a.adm.pmInternal],
- ['행사명',a=>a.title],['연제',a=>a.topic],['강사명(소속)',a=>speakersText(a,'; ')],['PM',a=>a.pm],['설문 유형',a=>a.surveyOn?a.survey:'미신청'],
+ ['행사명',a=>a.title],['연제',a=>a.topic],['강사명(소속)',a=>speakersText(a,'; ')],['PM',a=>a.pm],['설문 유형',a=>a.surveyOn?a.survey:'미신청'],['설문 문항',a=>(a.surveyQ||[]).map((q,i)=>(i+1)+'. '+q).join(' / ')],
  ['모집 인원',a=>nOrBlank(a.recruit)],['신청자 수',a=>nOrBlank(a.adm.applicants)],['참석자 수',a=>nOrBlank(a.adm.attendees)],['설문 참여자 수',a=>nOrBlank(a.adm.surveyParticipants)],
  ['개인정보동의',a=>a.adm.privacy],['질문',a=>a.adm.questions],['다시보기',a=>a.adm.replay],
  ['심화설문 지급 여부',a=>a.adm.surveyPaid],['기본 금액',a=>basePrice(a)],['심화설문 지급',a=>nOrBlank(a.adm.surveyPay)],['심화설문 청구',a=>nOrBlank(a.adm.surveyBill)],['최종 금액',a=>finalPrice(a)]
@@ -827,7 +911,7 @@ function periodLabel(){const al=S.al;if(al.scope==='all')return'전체 기간';i
 function renderLedgerShell(){
   const al=S.al;
   let h='<div class="toolbar"><div><h1>전체 신청 현황</h1><p class="sub">행의 ‘기록’을 눌러 신청 PM과 협의한 내용을 추가로 기록하세요.</p></div>'
-   +'<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn" data-act="expXlsx">Excel 내려받기</button><button type="button" class="btn" data-act="expPdf">PDF 내려받기</button></div></div>';
+   +'<div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn" data-act="expXlsx">Excel 내려받기</button><button type="button" class="btn" data-act="expPdf">PDF 내려받기</button><button type="button" class="btn" data-act="backupAll" title="전체 테이블을 시트별로 저장">전체 백업(.xlsx)</button></div></div>';
   h+='<div class="filters"><div class="fld"><span class="lbl">보기</span><div class="seg" role="group" aria-label="기간 보기">'+[['all','전체'],['month','월별'],['range','기간 지정']].map(([v,l])=>'<button type="button" data-scope="'+v+'" aria-pressed="'+(al.scope===v)+'">'+l+'</button>').join('')+'</div></div>';
   if(al.scope==='month')h+='<div class="fld"><span class="lbl">월</span><div class="monthnav"><button type="button" class="iconbtn" data-act="alPrev" aria-label="이전 달" style="width:40px;height:40px"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg></button><span class="m" style="font-size:16px;min-width:100px">'+al.y+'년 '+(al.m+1)+'월</span><button type="button" class="iconbtn" data-act="alNext" aria-label="다음 달" style="width:40px;height:40px"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg></button></div></div>';
   if(al.scope==='range')h+='<div class="fld"><label for="al-from">시작일</label><input type="date" id="al-from" value="'+esc(al.from)+'"></div><div class="fld"><label for="al-to">종료일</label><input type="date" id="al-to" value="'+esc(al.to)+'"></div>';
@@ -858,7 +942,7 @@ function renderLedger(){
   el.innerHTML=h;
 }
 const ADMF=[
- ['운영 정보',[['cid','CID',''],['vendor','진행업체',''],['channel','채널','예) 줌 / 유튜브 / 닥터빌'],['place','장소','예) 스튜디오 / 호텔 연회장'],['manager','행사 담당자','이름 / 연락처'],['pmInternal','PM(내부)',''],['surveyDist','설문 배포','예) 배포 / 미배포']]],
+ ['운영 정보',[['cid','CID',''],['vendor','진행업체',''],['channel','채널','예) 줌 / 유튜브 / 닥터빌'],['manager','행사 담당자','이름 / 연락처'],['pmInternal','PM(내부)',''],['surveyDist','설문 배포','예) 배포 / 미배포']]],
  ['행사 결과',[['applicants','신청자 수',''],['attendees','참석자 수',''],['surveyParticipants','설문 참여자 수',''],['questions','질문','예) 12건'],['replay','다시보기 여부',''],['privacy','개인정보동의','예) 동의 1,240명']]],
  ['정산',[['surveyPaid','심화설문 지급 여부',''],['basePrice','기본 금액',''],['surveyPay','심화설문 지급',''],['surveyBill','심화설문 청구',''],['finalPrice','최종 금액','']]]
 ];
@@ -899,7 +983,37 @@ function renderVendorsPage(){
      +S.vendors.map(v=>'<tr><td><b>'+esc(v.name)+'</b></td><td>'+esc(v.contact_name||'-')+'</td><td>'+esc(v.contact_phone||'-')+'</td><td class="wrapcell">'+esc(v.memo||'-')+'</td><td class="num">'+(S.mem.loaded?S.mem.list.filter(p=>p.vendor_id===v.id).length:'…')+'</td><td class="num">'+Object.values(S.apps).filter(a=>a.vendorId===v.id).length+'</td><td class="num">'+fmtDate(v.created_at)+'</td><td><button type="button" class="btn sm" data-vend="'+v.id+'">수정</button></td></tr>').join('')
      +'</tbody></table></div>';
   }
+  const ext=S.platforms.filter(p=>!p.is_doctorville);
+  h+='<div class="toolbar" style="margin-top:28px"><div><h2 style="font-size:18px;margin:0">송출 플랫폼</h2><p class="sub">달력 4·5번 칸(외부 플랫폼 단독 송출)에 표시할 플랫폼과 로고를 관리합니다. 신청 건별 플랫폼은 일정 상세 ‘운영 관리’에서 바꿀 수 있습니다.</p></div>'
+   +'<button type="button" class="btn primary sm" style="height:44px" data-act="newPf">+ 플랫폼 등록</button></div>';
+  h+='<div class="listbox"><table class="list" style="min-width:560px"><thead><tr><th>아이콘</th><th>플랫폼</th><th>구분</th><th>사용</th><th></th></tr></thead><tbody>'
+   +S.platforms.map(p=>'<tr><td>'+pfIcon(p)+'</td><td><b>'+esc(p.name)+'</b></td><td>'+(p.is_doctorville?'닥터빌(1~3번)':'외부 플랫폼')+'</td><td>'+(p.active?'사용':'중지')+'</td><td><button type="button" class="btn sm" data-pf="'+p.id+'">수정</button></td></tr>').join('')+'</tbody></table></div>';
+  h+='<div class="filters" style="margin-top:12px">'+[4,5].map(n=>'<div class="fld"><label for="spf-'+n+'">'+n+'번 칸 기본 플랫폼</label><select id="spf-'+n+'"><option value="">미지정</option>'+ext.map(p=>'<option value="'+p.id+'"'+(p.id===S.slotPf[n]?' selected':'')+'>'+esc(p.name)+'</option>').join('')+'</select></div>').join('')
+   +'<div class="fld" style="justify-content:flex-end"><button type="button" class="btn" style="height:40px" data-act="saveSlotPf">기본 플랫폼 저장</button></div></div>';
   $('main').innerHTML=h;
+}
+function openPlatform(id){
+  const p=id==='new'?{name:'',short:'',color:'#059669',logo_url:'',active:true,is_doctorville:false}:pfById(id);if(!p)return;S.memDrawer='pf';S.pfEdit=id;
+  $('drawerHost').innerHTML='<div class="scrim" id="scrim"><div class="drawer" role="dialog" aria-modal="true" aria-labelledby="pf-t">'
+   +'<div class="dh2"><div><div style="font-size:12px;color:var(--accent);font-weight:500">송출 플랫폼</div><div id="pf-t" style="font-size:17px;font-weight:700">'+(id==='new'?'플랫폼 등록':esc(p.name))+'</div></div><button type="button" class="iconbtn" data-act="closeRec" aria-label="닫기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>'
+   +'<div class="sec"><div class="fld"><label for="pf-name">플랫폼명 <span class="req-mark">*</span></label><input id="pf-name" value="'+esc(p.name)+'"'+(p.is_doctorville?' readonly':'')+'></div>'
+   +'<div class="row2"><div class="fld"><label for="pf-short">아이콘 글자 (2~3자)</label><input id="pf-short" maxlength="3" value="'+esc(p.short)+'"></div><div class="fld"><label for="pf-color">아이콘 색</label><input id="pf-color" type="color" value="'+esc(p.color||'#475569')+'"></div></div>'
+   +'<div class="fld"><label for="pf-logo">로고 이미지 주소 (선택)</label><input id="pf-logo" placeholder="https://…/logo.png — 넣으면 글자 대신 로고 표시" value="'+esc(p.logo_url)+'"></div>'
+   +(p.is_doctorville?'':'<label class="chk"><input type="checkbox" id="pf-active"'+(p.active?' checked':'')+'>사용</label>')
+   +'<div class="err" role="alert" id="pf-err" hidden></div></div>'
+   +'<div class="foot"><button type="button" class="btn primary" style="flex:1" data-act="savePf">저장</button><button type="button" class="btn" data-act="closeRec">닫기</button></div></div></div>';
+  $('pf-name').focus();
+}
+async function savePlatform(){
+  const id=S.pfEdit;const v=x=>($(x).value||'').trim();const fail=m=>{const e=$('pf-err');e.textContent=m;e.hidden=false;};
+  const row={name:v('pf-name'),short:v('pf-short'),color:$('pf-color').value,logo_url:v('pf-logo')};if($('pf-active'))row.active=$('pf-active').checked;
+  if(row.name.length<2)return fail('플랫폼명을 2글자 이상 입력하세요.');if(row.logo_url&&!/^https:\/\//.test(row.logo_url))return fail('로고 주소는 https:// 로 시작해야 합니다.');
+  const r=id==='new'?await sb.from('platforms').insert(row):await sb.from('platforms').update(row).eq('id',id);
+  if(r.error)return fail(errMsg(r.error,'저장하지 못했습니다.'));toast('저장했습니다.');closeRecord();loadPlatforms();
+}
+async function saveSlotPlatforms(){
+  const rows=[4,5].map(n=>({slot:n,platform_id:$('spf-'+n).value===''?null:Number($('spf-'+n).value)}));
+  const r=await sb.from('slot_platforms').upsert(rows);if(r.error){toast(errMsg(r.error,'저장하지 못했습니다.'));return;}toast('기본 플랫폼을 저장했습니다.');loadPlatforms();
 }
 function openVendor(id){
   const v=id==='new'?{name:'',contact_name:'',contact_phone:'',memo:''}:S.vendors.find(x=>x.id===id);if(!v)return;S.memDrawer='vendor';S.vEdit=id;
@@ -1135,6 +1249,20 @@ async function exportXlsx(){
   const wb=XL.utils.book_new();XL.utils.book_append_sheet(wb,ws,'신청현황');
   saveFile('닥터빌_세미나신청현황_'+fileStamp()+'.xlsx',new Blob([XL.write(wb,{bookType:'xlsx',type:'array'})],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
 }
+async function backupAll(){
+  toast('백업 파일을 만드는 중입니다…');
+  try{await loadScript('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js');}catch(e){toast('Excel 변환 도구를 불러오지 못했습니다.');return;}
+  const T=['applications','application_admin','application_history','profiles','vendors','platforms','slot_platforms','survey_bank','companies','categories','price_tiers','admin_invites','mail_outbox'];
+  const XL=window.XLSX;const wb=XL.utils.book_new();const info=[['테이블','행 수']];
+  for(const t of T){let rows=[],from=0;for(;;){const r=await sb.from(t).select('*').range(from,from+999);if(r.error){rows=null;break;}rows=rows.concat(r.data);if(r.data.length<1000)break;from+=1000;}
+    if(!rows){info.push([t,'읽기 실패']);continue;}
+    const flat=rows.map(o=>{const x={};Object.keys(o).forEach(k=>{const v=o[k];x[k]=v!==null&&typeof v==='object'?JSON.stringify(v):v;});return x;});
+    XL.utils.book_append_sheet(wb,flat.length?XL.utils.json_to_sheet(flat):XL.utils.aoa_to_sheet([['(빈 테이블)']]),t.slice(0,31));info.push([t,rows.length]);}
+  const d=new Date();const stamp=d.getFullYear()+pad(d.getMonth()+1)+pad(d.getDate())+'_'+pad(d.getHours())+pad(d.getMinutes());
+  info.unshift(['닥터빌 세미나 전체 백업',stamp]);XL.utils.book_append_sheet(wb,XL.utils.aoa_to_sheet(info),'_백업정보');
+  saveFile('닥터빌_세미나_백업_'+stamp+'.xlsx',new Blob([XL.write(wb,{bookType:'xlsx',type:'array'})],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+  toast('백업 파일을 저장했습니다.');
+}
 async function exportPdf(){
   const m=exportMatrix();if(!m.body.length){toast('내보낼 신청이 없습니다.');return;}
   toast('PDF를 만드는 중입니다…');
@@ -1181,6 +1309,7 @@ document.addEventListener('click',async(e)=>{
   if(t.dataset.rec){openRecord(t.dataset.rec);return;}
   if(t.dataset.mem){openMember(t.dataset.mem);return;}
   if(t.dataset.vend){openVendor(Number(t.dataset.vend));return;}
+  if(t.dataset.pf){openPlatform(Number(t.dataset.pf));return;}
   if(t.dataset.delinv){const r=await sb.from('admin_invites').delete().eq('email',t.dataset.delinv);if(r.error)toast('초대를 취소하지 못했습니다.');else{toast('초대를 취소했습니다.');loadMembers();}return;}
   if(t.dataset.co){S.su.coSel=t.dataset.co;S.su.coMode='search';renderCoPicker();return;}
   if(t.dataset.scope){S.al.scope=t.dataset.scope;renderLedgerShell();return;}
@@ -1218,6 +1347,11 @@ document.addEventListener('click',async(e)=>{
   else if(a==='doCancel')doCancel();
   else if(a==='admSave')adminSave();
   else if(a==='saveProg')saveProgress();
+  else if(a==='histLoad')loadHistory();
+  else if(a==='backupAll')backupAll();
+  else if(a==='newPf')openPlatform('new');
+  else if(a==='savePf')savePlatform();
+  else if(a==='saveSlotPf')saveSlotPlatforms();
   else if(a==='closeRec')closeRecord();
   else if(a==='saveRec')saveRecord();
   else if(a==='saveMem')saveMember();
@@ -1251,9 +1385,11 @@ document.addEventListener('input',(e)=>{
   if(t.dataset.f){S.form[t.dataset.f]=t.value;if(['type','mode','recruit'].includes(t.dataset.f)&&$('price'))$('price').innerHTML=priceHtml();if(t.dataset.f==='startTime'||t.dataset.f==='endTime')syncTbar();}
   else if(t.dataset.sp){const i=Number(t.dataset.sp);S.form.speakers[i][t.dataset.spf]=t.value;if(t.dataset.spf==='spk'){const o=document.querySelector('#f-chair option[value="s'+i+'"]');if(o)o.textContent=chairOptLabel(S.form.speakers[i],i);}}
   else if(t.dataset.it){S.form.items[Number(t.dataset.it)]=t.value;}
+  else if(t.dataset.sq!=null){S.form.surveyQ[Number(t.dataset.sq)].q=t.value;}
   else if(t.dataset.ch){S.form.chair[t.dataset.ch]=t.value;}
 });
-function setType(v){if(S.form.type===v)return;S.form.type=v;padSympo(S.form);renderPanel();$('f-type')&&$('f-type').focus();}
+function setType(v){const f=S.form;if(f.type===v)return;f.type=v;f.startTime=TYPE_TIME[v][0];f.endTime=TYPE_TIME[v][1];
+  if(v==='라이브세미나'&&!f.onsite)f.venue='zoom';if(v==='웹심포지움'&&f.venue==='zoom')f.venue='';padSympo(f);renderPanel();$('f-type')&&$('f-type').focus();}
 function setChair(v){const c=S.form.chair;if(v==='none'){c.mode='none';c.idx=-1;}else if(v==='sep'){c.mode='sep';c.idx=-1;}else{c.mode='spk';c.idx=Number(v.slice(1));}renderPanel();$('f-chair')&&$('f-chair').focus();}
 document.addEventListener('keydown',(e)=>{
   if(e.key!=='Enter')return;const t=e.target;
@@ -1274,6 +1410,11 @@ document.addEventListener('change',(e)=>{
   if(t.id==='f-chair'){setChair(t.value);return;}
   if(S.form&&t.dataset&&t.dataset.spf==='spk'&&t.dataset.sp!=null){autoSplitSpeaker(Number(t.dataset.sp),t.value);return;}
   if(S.form&&t.id==='ch-spk'){const p=parsePerson(t.value);if(p.aff){S.form.chair.spk=p.spk;S.form.chair.aff=p.aff;renderPanel();}return;}
+  if(t.id==='f-onsite'){const f=S.form;f.onsite=t.checked;if(!f.onsite&&f.type==='라이브세미나')f.venue='zoom';else if(f.onsite&&f.venue==='zoom')f.venue='';renderPanel();return;}
+  if(t.id==='f-rebro'){S.form.rebroadcast=t.checked;return;}
+  if(t.id==='f-pf'){S.form.platformId=t.value===''?null:Number(t.value);renderPanel();return;}
+  if(t.dataset&&t.dataset.sqsel!=null&&S.form){const i=Number(t.dataset.sqsel);const x=S.form.surveyQ[i];
+    if(t.value==='__custom'){x.mode='custom';x.q='';}else if(t.value===''){x.mode='bank';x.q='';}else{const b=S.bank.find(b=>'b'+b.id===t.value);x.mode='bank';x.q=b?b.question:'';}renderPanel();return;}
   if(t.id==='f-survey'){S.form.surveyOn=t.checked;if(!t.checked)S.form.survey='';renderPanel();}
   else if(t.dataset&&t.dataset.f&&S.form){S.form[t.dataset.f]=t.value;if($('price'))$('price').innerHTML=priceHtml();}
 });

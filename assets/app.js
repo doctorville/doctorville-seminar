@@ -10,17 +10,20 @@ const STATUS_ORDER=['req','rev','adj','ok'];
 const TYPES=['라이브세미나','웹심포지움'];
 const TYPE_TIME={'라이브세미나':['13:00','14:00'],'웹심포지움':['18:00','19:30']};
 const normType=t=>t==='웹심포지움'?'웹심포지움':'라이브세미나';
-/* 닥터빌 사이트 질환 카테고리(17) — 임시 목록. 실제 목록으로 교체하세요 */
-const DV_CATS=['심혈관','고혈압·이상지질혈증','당뇨병·내분비','비만·대사','호흡기','소화기','간·담도','신장·비뇨기','근골격·류마티스','통증','신경','정신건강','감염·백신','종양','피부','여성·남성 건강','기타'];
-const SURVEY_Q={'인식형':0,'리뷰형':1,'분석형':2,'적용형':3};
+/* 닥터빌 사이트 질환 카테고리(17) */
+const DV_CATS=['감염성질환','알레르기질환','암질환','비만질환','내분비질환','정신질환','신경질환','디지털헬스기기','심혈관질환','호흡기질환','소화기질환','피부/성형질환','근골격질환','비뇨생식기질환','여성 및 소아질환','눈귀질환','기타질환'];
+/* 심화설문 문항 선택은 문항 데이터 연동 방식 확정 후 켭니다 */
+const SURVEY_BANK_ON=false;
+const SURVEY_Q_DEF={'인식형':0,'리뷰형':1,'분석형':2,'적용형':3};
+const SURVEY_Q=SURVEY_BANK_ON?SURVEY_Q_DEF:{};
 const canNonAcad=()=>isAdmin()||!!(S.me&&S.me.company==='엠서클');
 const venueText=a=>(a.venue||'')+(a.rentalStart?'('+a.rentalStart+'~'+(a.rentalEnd||'')+')':'');
 const pfById=id=>(S.platforms||[]).find(p=>p.id===id)||null;
-const dvPlatform=()=>(S.platforms||[]).find(p=>p.is_doctorville)||{name:'닥터빌',short:'DV',color:'#1D4ED8',logo_url:'',is_doctorville:true};
+const dvPlatform=()=>(S.platforms||[]).find(p=>p.is_doctorville)||{name:'닥터빌',short:'닥터빌',color:'#1D4ED8',logo_url:'',is_doctorville:true};
 function pfFor(n,a){if(a&&a.platformId&&pfById(a.platformId))return pfById(a.platformId);if(Number(n)<=3)return dvPlatform();const id=(S.slotPf||{})[n];return id?pfById(id):null;}
-function pfIcon(p){if(!p)return'<span class="pfi pfi-none" title="외부 플랫폼 미지정">외부</span>';
+function pfIcon(p){if(!p)return'<span class="pfi pfi-ext" title="외부 플랫폼(미지정)">외부</span>';
   if(p.logo_url)return'<img class="pfi pfi-img" src="'+esc(p.logo_url)+'" alt="'+esc(p.name)+'" title="'+esc(p.name)+'">';
-  return'<span class="pfi" style="background:'+esc(p.color||'#475569')+'" title="'+esc(p.name)+'">'+esc(p.short||p.name.slice(0,2))+'</span>';}
+  return'<span class="pfi" style="background:'+esc(p.color||'#7C3AED')+'" title="'+esc(p.name)+'">'+esc(p.short||p.name)+'</span>';}
 function surveyItem(f){return (f.leadItem||'').trim()||((f.items||[]).find(x=>x.trim())||'').trim();}
 const MODES=['생방송','재송출','녹화','녹화송출'];
 const SURVEYS=['인식형','리뷰형','분석형','적용형'];
@@ -447,7 +450,7 @@ function bar(ds,meal,n,past){
   const pf=pfFor(n,a);const pfName=pf?pf.name:'외부 플랫폼';
   let k,ch,text,tags=pfIcon(pf),na='',dis=false,title;
   if(a){
-    k=a.status;ch=ST[a.status].ch;text=(isAdmin()||isVendor()?a.company+' · ':'')+a.title;
+    k=a.status+(ext?' ext':'');ch=ST[a.status].ch;text=a.company+' · '+a.title;
     if(a.adminRegistered)tags+='<span class="tag adm">관리자</span>';
     tags+=typeTag(a.type);if(a.acad==='비학술')na='<span class="tag na">비학술</span>';
     if(a.progress&&a.progress!=='진행예정')na+='<span class="tag pg pg-'+({'진행완료':'done','연기':'hold','취소':'cxl'}[a.progress]||'')+'">'+esc(a.progress==='진행완료'?'완료':a.progress)+'</span>';
@@ -455,7 +458,7 @@ function bar(ds,meal,n,past){
     title=slotLabel(key)+(timeText(a)?' '+timeText(a):'')+' · '+pfName+' · '+ST[a.status].label+' · '+a.progress+' · '+a.type+' · '+a.title;
   }else if(taken&&isVendor()){
     return '<button type="button" class="bar k-oth k-blur'+(n===4?' a4':'')+'" disabled title="배정되지 않은 일정" aria-label="'+esc(slotLabel(key))+' · 배정되지 않은 일정(비공개)"><span class="pill">·</span><span class="t blurtxt" aria-hidden="true">■■■■ ■■■ ■■■■■</span></button>';
-  }else if(taken){k='oth';ch='·';text='세미나 확정';title=slotLabel(key)+' · '+pfName+' · 세미나 확정';}
+  }else if(taken){k='oth'+(ext?' ext':'');ch='·';text='세미나 확정';title=slotLabel(key)+' · '+pfName+' · 세미나 확정';}
   else if(past){k='past';ch='–';text='마감';dis=!isAdmin();title=slotLabel(key)+' · 지난 날짜';}
   else{k=ext?'empty ext':'empty';ch='+';text=ext?'외부 송출 빈자리':'빈자리';dis=isVendor();title=slotLabel(key)+' · '+pfName+(ext?' 단독 송출':' 송출')+(isVendor()?' · 빈자리':' · 빈자리, 신청 가능');}
   return '<button type="button" class="bar k-'+k+(n===4?' a4':'')+(S.sel===key?' sel':'')+'" data-key="'+key+'"'+(dis?' disabled':'')+' title="'+esc(title)+'" aria-label="'+esc(title)+'"><span class="pill">'+ch+'</span>'+tags+'<span class="t">'+esc(text)+'</span>'+na+'</button>';
@@ -470,9 +473,9 @@ function renderCal(){
       if(!dt){h+='<div class="day off"></div>';return;}
       const ds=ymd(dt);const past=ds<todayStr;
       let free=0;['L','D'].forEach(m=>{for(let n=1;n<=3;n++){const k=ds+'_'+m+'_'+n;if(!S.apps[k]&&!S.locks.has(k)&&!past)free++;}});
-      h+='<div class="day'+(past?' past':'')+'"><div class="dh"><span class="dn">'+dt.getDate()+'</span><span class="free">'+(past?'지난 날짜':(isVendor()?'':'신청 잔여 '+free+'/6'))+'</span></div>';
+      h+='<div class="day'+(past?' past':'')+'"><div class="dh"><span class="dn">'+dt.getDate()+'</span><span class="free">'+(past?'지난 날짜':(isVendor()?'':free===0?'<span class="dvfull">닥터빌 마감</span>':'닥터빌 잔여 '+free+'/6'))+'</span></div>';
       ['L','D'].forEach(m=>{let full=true;for(let n=1;n<=3;n++){const k=ds+'_'+m+'_'+n;if(!S.apps[k]&&!S.locks.has(k))full=false;}
-        h+='<div class="meal"><span class="ml">'+(m==='L'?'점심':'저녁')+(full?' <span class="dvfull">닥터빌 마감</span>':'')+'</span>';for(let n=1;n<=5;n++){if(n===4)h+='<span class="extsep">외부 플랫폼 단독 송출</span>';h+=bar(ds,m,n,past);}h+='</div>';});
+        h+='<div class="meal"><span class="ml">'+(m==='L'?'점심':'저녁')+(full&&!past?' <span class="dvfull">닥터빌 마감</span>':'')+'</span>';for(let n=1;n<=5;n++){if(n===1)h+='<span class="grpl">닥터빌 송출</span>';if(n===4)h+='<span class="extsep">외부 플랫폼 단독 송출</span>';h+=bar(ds,m,n,past);}h+='</div>';});
       h+='</div>';
     });
     h+='</div>';
@@ -513,6 +516,7 @@ function renderPanel(){
   else h+='<div class="center"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><strong>세미나 확정</strong><span>다른 소속의 일정입니다. 상세 내용은 공개되지 않습니다.</span></div>';
   el.innerHTML=h;
   if(isForm){renderCatPicker();if(!S.catsLoaded)loadCats();syncTbar();}
+  else if(S.mode==='detail'&&isAdmin()&&$('histBox'))loadHistory();
 }
 /* ---------- 시간 드래그 선택 (관리자) ---------- */
 const TB_WIN={L:[600,900],D:[1020,1320]};
@@ -632,8 +636,8 @@ function formHtml(){
   {const pf=pfFor(n,{platformId:f.platformId});
    h+='<div class="note info pfnote">'+pfIcon(pf)+'<span>'+(n>=4?'<b>외부 플랫폼 단독 송출</b> 슬롯입니다 · 송출: '+esc(pf?pf.name:'플랫폼 미지정(관리자 지정 예정)'):'<b>닥터빌</b> 송출 슬롯입니다.')+'</span></div>';
    if(isAdmin()&&n>=4)h+='<div class="fld"><label for="f-pf">송출 플랫폼</label><select id="f-pf"><option value="">미지정</option>'+S.platforms.filter(p=>!p.is_doctorville).map(p=>'<option value="'+p.id+'"'+(p.id===f.platformId?' selected':'')+'>'+esc(p.name)+'</option>').join('')+'</select></div>';}
-  h+='<div class="row2"><div class="fld"><label for="f-type">유형</label><select id="f-type" data-f="type">'+opt(TYPES,f.type)+'</select></div>'
-   +'<div class="fld"><label for="f-mode">송출형태</label><select id="f-mode" data-f="mode">'+opt(MODES,f.mode)+'</select></div></div>';
+  h+='<div class="fld"><span class="lbl">유형 <span class="req-mark">*</span></span><div class="pills" role="group" aria-label="유형">'+TYPES.map(x=>'<button type="button" data-pick="type:'+x+'" aria-pressed="'+(f.type===x)+'">'+x+'</button>').join('')+'</div></div>'
+   +'<div class="fld"><label for="f-mode">송출형태</label><select id="f-mode" data-f="mode">'+opt(MODES,f.mode)+'</select></div>';
   h+='<div class="row2"><div class="fld"><label for="f-st">시작 시간 <span class="req-mark">*</span></label><input id="f-st" type="time" step="300" data-f="startTime" value="'+esc(f.startTime)+'"></div>'
    +'<div class="fld"><label for="f-et">종료 시간 <span class="req-mark">*</span></label><input id="f-et" type="time" step="300" data-f="endTime" value="'+esc(f.endTime)+'"></div></div>';
   h+='<span class="fhint">유형을 고르면 기본 시간이 들어갑니다 (라이브세미나 13:00~14:00 · 웹심포지움 18:00~19:30).</span>';
@@ -645,13 +649,14 @@ function formHtml(){
    if(live){h+='<div class="venuefix">'+(f.onsite?'현장 지원 진행':'<b>zoom</b> (라이브세미나 기본 장소)')+'</div>'
      +'<label class="chk"><input type="checkbox" id="f-onsite"'+(f.onsite?' checked':'')+'>현장 지원이 필요합니다</label>';
      if(f.onsite)h+='<div class="fld"><label for="f-onr">현장 지원 사유 <span class="req-mark">*</span></label><textarea id="f-onr" data-f="onsiteReason" placeholder="예) 연자 요청으로 병원 강당에서 진행">'+esc(f.onsiteReason)+'</textarea></div>';}
-   if(!live||f.onsite){
-     h+='<div class="fld"><label for="f-venue">행사 장소</label><input id="f-venue" data-f="venue" placeholder="예) 본관 8층 컨퍼런스 2" value="'+esc(f.venue==='zoom'?'':f.venue)+'"></div>'
-      +'<div class="row2"><div class="fld"><label for="f-rs">대관 시작</label><input id="f-rs" type="time" step="300" data-f="rentalStart" value="'+esc(f.rentalStart)+'"></div>'
-      +'<div class="fld"><label for="f-re">대관 종료</label><input id="f-re" type="time" step="300" data-f="rentalEnd" value="'+esc(f.rentalEnd)+'"></div></div>'
+   if(!live||f.onsite){const rq=live?'':' <span class="req-mark">*</span>';
+     h+='<div class="fld"><label for="f-venue">행사 장소'+rq+'</label><input id="f-venue" data-f="venue" placeholder="예) 본관 8층 컨퍼런스 2" value="'+esc(f.venue==='zoom'?'':f.venue)+'"></div>'
+      +'<div class="row2"><div class="fld"><label for="f-rs">대관 시작'+rq+'</label><input id="f-rs" type="time" step="300" data-f="rentalStart" value="'+esc(f.rentalStart)+'"></div>'
+      +'<div class="fld"><label for="f-re">대관 종료'+rq+'</label><input id="f-re" type="time" step="300" data-f="rentalEnd" value="'+esc(f.rentalEnd)+'"></div></div>'
       +'<span class="fhint">대관 시작은 행사 시작 3시간 전'+(lim?' (<b>'+lim+'</b>)':'')+' 이전으로 입력하세요. 표시 예: 본관 8층 컨퍼런스 2(15:00~20:00)</span>';}
    h+='</div>';}
-  h+='<div class="fld"><label for="f-cat">카테고리</label><select id="f-cat" data-f="cat"><option value="">닥터빌 질환 카테고리 선택</option>'+DV_CATS.concat(f.cat&&!DV_CATS.includes(f.cat)?[f.cat]:[]).map(c=>'<option'+(c===f.cat?' selected':'')+'>'+esc(c)+'</option>').join('')+'</select></div>';
+  h+='<div class="box"><span class="lbl">카테고리 <span style="font-weight:400;color:var(--ink-3)">· 닥터빌 사이트 질환 카테고리</span></span><div class="catgrid" role="group" aria-label="카테고리">'+DV_CATS.map(c=>'<button type="button" data-pick="cat:'+esc(c)+'" aria-pressed="'+(c===f.cat)+'">'+esc(c)+'</button>').join('')+'</div>'
+   +(f.cat&&!DV_CATS.includes(f.cat)?'<span class="fhint">기존 입력값: <b>'+esc(f.cat)+'</b> — 위 목록에서 다시 선택해 주세요.</span>':'')+'</div>';
   h+='<div class="box"><span class="lbl">품목</span>';
   f.items.forEach((it,i)=>{
     h+='<div class="sprow"><span class="no">'+(i+1)+'</span><div class="fld" style="flex:1 1 0"><label for="it-'+i+'" class="sr">품목 '+(i+1)+'</label><input id="it-'+i+'" data-it="'+i+'" placeholder="제품명 / 성분명" value="'+esc(it)+'"></div>'
@@ -659,9 +664,9 @@ function formHtml(){
   });
   if(f.items.length<MAX_ITEMS)h+='<button type="button" class="btn dashed" data-act="addItem">+ 품목 추가</button>';
   h+='</div>';
-  const tHtml='<div class="fld"><label for="f-title">행사명'+(live?' <span style="font-weight:400;color:var(--ink-3)">(비우면 연제로 저장)</span>':' <span class="req-mark">*</span>')+'</label><input id="f-title" data-f="title" placeholder="행사명을 입력하세요" value="'+esc(f.title)+'"></div>';
+  const tHtml='<div class="fld"><label for="f-title">행사명'+(live?'':' <span class="req-mark">*</span>')+'</label><input id="f-title" data-f="title" placeholder="'+(live?'행사명 (선택 · 비우면 연제로 저장)':'행사명을 입력하세요')+'" value="'+esc(f.title)+'"></div>';
   const pHtml='<div class="fld"><label for="f-topic">연제 <span class="req-mark">*</span></label><input id="f-topic" data-f="topic" placeholder="강의 제목" value="'+esc(f.topic)+'"></div>';
-  h+=live?pHtml+tHtml:tHtml+pHtml;
+  h+=tHtml+pHtml;
   const sym=isSympo(f),minSp=sym?2:1;
   h+='<div class="box"><span class="lbl">'+(sym?'연자 · 소속 · 주제 <span style="font-weight:400;color:var(--ink-3)">· 웹심포지움은 연자 2명 기본</span>':'연자 · 소속')+'</span>';
   f.speakers.forEach((s,i)=>{
@@ -687,7 +692,7 @@ function formHtml(){
   h+='<div class="row2"><div class="fld"><label for="f-rec">모집 인원 수</label><input id="f-rec" data-f="recruit" type="number" inputmode="numeric" min="0" step="100" placeholder="예) 3000" value="'+esc(f.recruit)+'"></div>'
    +'<div class="fld"><label for="f-pm">담당PM</label><input id="f-pm" data-f="pm" placeholder="이름 / 연락처" value="'+esc(f.pm)+'"></div></div>';
   h+='<div class="box" style="background:var(--surface)"><label class="chk"><input type="checkbox" id="f-survey"'+(f.surveyOn?' checked':'')+'>심화설문 신청</label>';
-  if(f.surveyOn){h+='<span style="font-size:12px;color:var(--ink-2)">설문 유형을 하나 선택하세요 <span class="req-mark">*</span> · 주관식 문항: 인식형 0 · 리뷰형 1 · 분석형 2 · 적용형 3</span><div class="pills">'+SURVEYS.map(x=>'<button type="button" data-pick="survey:'+x+'" aria-pressed="'+(f.survey===x)+'">'+x+'</button>').join('')+'</div>';
+  if(f.surveyOn){h+='<span style="font-size:12px;color:var(--ink-2)">설문 유형을 하나 선택하세요 <span class="req-mark">*</span>'+(SURVEY_BANK_ON?' · 주관식 문항: 인식형 0 · 리뷰형 1 · 분석형 2 · 적용형 3':'')+'</span><div class="pills">'+SURVEYS.map(x=>'<button type="button" data-pick="survey:'+x+'" aria-pressed="'+(f.survey===x)+'">'+x+'</button>').join('')+'</div>';
     const nq=SURVEY_Q[f.survey]||0;
     if(nq){const item=surveyItem(f),co=isAdmin()?f.company.trim():S.me.company;
       const bank=S.bank.filter(b=>b.company===co&&b.item===item&&b.survey_type===f.survey);
@@ -699,7 +704,7 @@ function formHtml(){
          +(mode==='custom'?'<textarea data-sq="'+i+'" aria-label="주관식 문항 '+(i+1)+' 직접 작성" placeholder="문항을 입력하세요">'+esc(x.q)+'</textarea>':'')+'</div>';}
     }}
   h+='</div>';
-  h+='<div class="box" style="background:var(--surface)"><label class="chk"><input type="checkbox" id="f-rebro"'+(f.rebroadcast?' checked':'')+'>재송출 동의 — 행사 후 재송출 편성에 이 세미나를 활용하는 데 동의합니다</label></div>';
+  h+='<div class="box" style="background:var(--surface)"><label class="chk"><input type="checkbox" id="f-rebro"'+(f.rebroadcast?' checked':'')+'><b>재송출에 동의합니다</b></label><span class="fhint" style="padding-left:26px">행사 후 다시보기 재송출 편성에 활용됩니다.</span></div>';
   h+='<div class="price" id="price">'+priceHtml()+'</div>';
   if(S.err)h+='<div class="err" role="alert">'+esc(S.err)+'</div>';
   h+='<button type="submit" class="btn primary" id="f-submit"'+(S.busy?' disabled':'')+'>'+(S.editing?'수정 내용 저장':(isAdmin()?'이 슬롯에 등록하기':'이 슬롯으로 신청하기'))+'</button>';
@@ -751,7 +756,7 @@ function detailHtml(){
     const fin=[['기본 금액',typeof bp==='number'?won(bp):(bp||'')],['심화설문 지급',a.adm.surveyPay!==''?won(Number(a.adm.surveyPay)):''],['심화설문 청구',a.adm.surveyBill!==''?won(Number(a.adm.surveyBill)):''],['최종 금액',fp!==''?won(fp):'']];
     h+='<div class="adminbox"><span class="lbl">정산</span><dl class="kv">'+fin.map(r=>'<div><dt>'+r[0]+'</dt><dd>'+esc(r[1]||'-')+'</dd></div>').join('')+'</dl>'
      +'<button type="button" class="btn" data-rec="'+S.sel+'">정산 · 전체 기록 입력</button></div>';
-    h+='<div class="adminbox"><span class="lbl">수정 이력</span><div id="histBox"><button type="button" class="btn" data-act="histLoad">수정 이력 보기</button></div></div>';
+    h+='<div class="adminbox"><span class="lbl">수정 이력 <span style="font-weight:400;color:var(--ink-3)">'+esc(slotLabel(a.key))+(a.startTime?' '+esc(a.startTime):'')+' '+esc(a.type)+'</span></span><div id="histBox"><button type="button" class="btn" data-act="histLoad">수정 이력 보기</button></div></div>';
   }
   return h+'</div>';
 }
@@ -762,6 +767,7 @@ async function submitForm(){
   if(!live&&!f.title.trim()){S.err='웹심포지움은 행사명을 입력해 주세요.';renderPanel();$('f-title')&&$('f-title').focus();return;}
   if(live&&f.onsite&&!f.onsiteReason.trim()){S.err='현장 지원 사유를 입력해 주세요.';renderPanel();$('f-onr')&&$('f-onr').focus();return;}
   if(live&&!f.onsite)f.venue='zoom';
+  if(!live&&(!f.venue.trim()||!f.rentalStart||!f.rentalEnd)){S.err='웹심포지움은 행사 장소와 대관 시작·종료 시간을 입력해 주세요.';renderPanel();(!f.venue.trim()?$('f-venue'):!f.rentalStart?$('f-rs'):$('f-re')).focus();return;}
   if(f.rentalStart&&f.startTime){const lim=toMin(f.startTime)-180;if(toMin(f.rentalStart)>lim){S.err='대관 시작 시간은 행사 시작 3시간 전('+toHM(Math.max(0,lim))+') 이전이어야 합니다.';renderPanel();return;}}
   if(f.rentalStart&&f.rentalEnd&&f.rentalEnd<=f.rentalStart){S.err='대관 종료 시간은 대관 시작보다 늦어야 합니다.';renderPanel();return;}
   if(f.surveyOn&&f.survey){const qs=surveyQOut(f);if(qs.some(q=>!q)){S.err=f.survey+'은(는) 주관식 문항 '+qs.length+'개를 모두 고르거나 작성해야 합니다.';renderPanel();return;}}
@@ -825,10 +831,14 @@ async function loadHistory(){
   const r=await sb.from('application_history').select('*').eq('application_id',a.id).order('created_at',{ascending:false}).limit(200);
   if(r.error){box.innerHTML='<span class="fhint">수정 이력을 불러오지 못했습니다.</span>';return;}
   if(!r.data.length){box.innerHTML='<span class="fhint">기록된 수정 이력이 없습니다. (이력 기능 적용 이후 변경분부터 기록됩니다)</span>';return;}
-  const AL={insert:'신청 접수',update:'신청 내용 변경',delete:'삭제',admin:'운영 기록 변경'};
-  box.innerHTML='<ol class="hist">'+r.data.map(x=>{const d=new Date(x.created_at);const ts=d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())+' '+pad(d.getHours())+':'+pad(d.getMinutes());
-    const ch=Object.entries(x.changes||{}).filter(([k])=>!HIST_SKIP.has(k)&&FIELD_LABEL[k]).map(([k,[o,n]])=>x.action==='insert'?'':'<li><b>'+esc(FIELD_LABEL[k])+'</b> '+esc(histVal(k,o))+' → '+esc(histVal(k,n))+'</li>').join('');
-    return '<li><div class="hh"><b>'+esc(x.actor_name||'알 수 없음')+'</b> · '+ts+' · '+esc(AL[x.action]||x.action)+'</div>'+(ch?'<ul>'+ch+'</ul>':'')+'</li>';}).join('')+'</ol>';
+  const rows=[];
+  r.data.forEach(x=>{const d=new Date(x.created_at);const ts=pad(d.getMonth()+1)+'/'+pad(d.getDate())+' '+pad(d.getHours())+':'+pad(d.getMinutes());const who=x.actor_name||'알 수 없음';
+    if(x.action==='insert'){rows.push([ts,who,'신청 접수','','신청']);return;}
+    if(x.action==='delete'){rows.push([ts,who,'신청 삭제','','삭제']);return;}
+    Object.entries(x.changes||{}).filter(([k])=>!HIST_SKIP.has(k)&&FIELD_LABEL[k]).forEach(([k,[o,n]])=>rows.push([ts,who,FIELD_LABEL[k],histVal(k,o),histVal(k,n)]));});
+  box.innerHTML=rows.length?'<div class="histwrap"><table class="histtbl"><thead><tr><th>수정 시각</th><th>수정한 사람</th><th>항목</th><th>변경 전</th><th>변경 후</th></tr></thead><tbody>'
+    +rows.map(c=>'<tr><td>'+esc(c[0])+'</td><td>'+esc(c[1])+'</td><td>'+esc(c[2])+'</td><td class="hb">'+esc(c[3])+'</td><td class="ha">'+esc(c[4])+'</td></tr>').join('')+'</tbody></table></div>'
+    :'<span class="fhint">표시할 변경 내용이 없습니다.</span>';
 }
 async function saveProgress(){
   const a=S.apps[S.sel];const pg=$('pg-sel').value;if(pg===a.progress){toast('바뀐 내용이 없습니다.');return;}
@@ -1313,7 +1323,7 @@ document.addEventListener('click',async(e)=>{
   if(t.dataset.delinv){const r=await sb.from('admin_invites').delete().eq('email',t.dataset.delinv);if(r.error)toast('초대를 취소하지 못했습니다.');else{toast('초대를 취소했습니다.');loadMembers();}return;}
   if(t.dataset.co){S.su.coSel=t.dataset.co;S.su.coMode='search';renderCoPicker();return;}
   if(t.dataset.scope){S.al.scope=t.dataset.scope;renderLedgerShell();return;}
-  if(t.dataset.pick){const [f,v]=t.dataset.pick.split(':');S.form[f]=v;renderPanel();return;}
+  if(t.dataset.pick){const [f,v]=t.dataset.pick.split(':');if(f==='type'){setType(v);return;}S.form[f]=v;renderPanel();return;}
   if(t.dataset.cat){S.form.cat=t.dataset.cat;S.form.catNewKind='';renderCatPicker();return;}
   if(t.dataset.catkind){S.cat.kind=t.dataset.catkind;renderCatPicker();const q=$('cat-q')||$('cat-custom');q&&q.focus();return;}
   const a=t.dataset.act;if(!a)return;
@@ -1389,7 +1399,7 @@ document.addEventListener('input',(e)=>{
   else if(t.dataset.ch){S.form.chair[t.dataset.ch]=t.value;}
 });
 function setType(v){const f=S.form;if(f.type===v)return;f.type=v;f.startTime=TYPE_TIME[v][0];f.endTime=TYPE_TIME[v][1];
-  if(v==='라이브세미나'&&!f.onsite)f.venue='zoom';if(v==='웹심포지움'&&f.venue==='zoom')f.venue='';padSympo(f);renderPanel();$('f-type')&&$('f-type').focus();}
+  if(v==='라이브세미나'&&!f.onsite)f.venue='zoom';if(v==='웹심포지움'&&f.venue==='zoom')f.venue='';padSympo(f);renderPanel();const b=document.querySelector('[data-pick="type:'+v+'"]');b&&b.focus();}
 function setChair(v){const c=S.form.chair;if(v==='none'){c.mode='none';c.idx=-1;}else if(v==='sep'){c.mode='sep';c.idx=-1;}else{c.mode='spk';c.idx=Number(v.slice(1));}renderPanel();$('f-chair')&&$('f-chair').focus();}
 document.addEventListener('keydown',(e)=>{
   if(e.key!=='Enter')return;const t=e.target;

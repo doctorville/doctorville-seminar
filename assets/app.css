@@ -293,3 +293,17 @@ table.full tr:hover td.first{background:var(--accent-soft)}
   .wrap{width:90%;padding-left:0;padding-right:0}
   aside.panel{position:sticky;top:16px;max-height:calc(100vh - 32px);overflow-y:auto;overscroll-behavior:contain}
 }
+/* 2026-12 송출 플랫폼·신청 양식 개편 */
+.pfi{flex-shrink:0;display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:16px;padding:0 3px;border-radius:4px;font-size:9px;font-weight:800;letter-spacing:-.2px;color:#fff;line-height:1}
+.pfi-none{background:transparent;color:var(--ink-3);border:1px dashed var(--line)}
+.pfi-img{width:18px;height:18px;padding:0;object-fit:contain;background:#fff;border:1px solid var(--line)}
+.dvfull{display:inline-block;margin-left:4px;padding:0 5px;border-radius:4px;font-size:10px;font-weight:700;line-height:16px;background:var(--adj-tint);color:var(--adj-ink);border:1px solid var(--adj-bd)}
+.extsep{display:block;margin-top:4px;padding-top:4px;border-top:1px dashed var(--line);font-size:10px;font-weight:600;color:var(--ink-3)}
+.bar.a4{margin-top:0}
+.k-empty.ext{background:var(--surface);opacity:.92}
+.venuefix{padding:8px 10px;border-radius:8px;background:var(--surface-2);font-size:13px}
+.pfnote{display:flex;align-items:center;gap:8px}
+.hist{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:8px;font-size:12px}
+.hist .hh{color:var(--ink-2)}
+.hist ul{margin:4px 0 0;padding-left:16px;color:var(--ink-1, inherit)}
+.hist ul li{word-break:break-all}

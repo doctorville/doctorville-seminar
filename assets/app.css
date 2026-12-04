@@ -342,3 +342,6 @@ table.full tr:hover td.first{background:var(--accent-soft)}
 .sqpm{font-size:11px;color:var(--ink-3)}
 .h2s{font-size:16px;margin:22px 0 8px;display:flex;align-items:center;gap:8px}
 .list input:not([type=checkbox]){height:34px;padding:0 8px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--ink)}
+.sqstate{display:inline-block;margin-left:6px;padding:0 7px;border-radius:999px;font-size:11px;font-weight:700;line-height:20px;vertical-align:2px}
+.sqstate.ok{background:var(--ok-tint);color:var(--ok-ink);border:1px solid var(--ok-bd)}
+.sqstate.wait{background:var(--adj-tint);color:var(--adj-ink);border:1px solid var(--adj-bd)}

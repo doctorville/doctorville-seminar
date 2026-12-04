@@ -12,10 +12,10 @@ const TYPE_TIME={'라이브세미나':['13:00','14:00'],'웹심포지움':['18:0
 const normType=t=>t==='웹심포지움'?'웹심포지움':'라이브세미나';
 /* 닥터빌 사이트 질환 카테고리(17) */
 const DV_CATS=['감염성질환','알레르기질환','암질환','비만질환','내분비질환','정신질환','신경질환','디지털헬스기기','심혈관질환','호흡기질환','소화기질환','피부/성형질환','근골격질환','비뇨생식기질환','여성 및 소아질환','눈귀질환','기타질환'];
-/* 심화설문 문항 선택은 문항 데이터 연동 방식 확정 후 켭니다 */
-const SURVEY_BANK_ON=false;
-const SURVEY_Q_DEF={'인식형':0,'리뷰형':1,'분석형':2,'적용형':3};
-const SURVEY_Q=SURVEY_BANK_ON?SURVEY_Q_DEF:{};
+/* 심화설문 주관식 문항 수 · 문항은 빌웨이 설문 문항은행(매일 08:00 갱신)에서 선택 */
+const SURVEY_Q={'인식형':0,'리뷰형':1,'분석형':2,'적용형':3};
+const sqText=x=>typeof x==='string'?x:((x&&x.q)||'');
+const QTYPE={SHORT_ANSWER:'단답형',LONG_TEXT:'서술형'};
 const canNonAcad=()=>isAdmin()||!!(S.me&&S.me.company==='엠서클');
 const venueText=a=>(a.venue||'')+(a.rentalStart?'('+a.rentalStart+'~'+(a.rentalEnd||'')+')':'');
 const pfById=id=>(S.platforms||[]).find(p=>p.id===id)||null;
@@ -54,7 +54,7 @@ function admField(pre,id,label,ph,val){
 function vendorSelect(idAttr,cur){return '<select id="'+idAttr+'"><option value="">미배정</option>'+S.vendors.map(v=>'<option value="'+v.id+'"'+(v.id===cur?' selected':'')+'>'+esc(v.name)+'</option>').join('')+'</select>';}
 
 let sb=null;
-const S={platforms:[],slotPf:{},bank:[],vendors:[],vpoll:null,mem:{list:[],q:'',role:'all',st:'all',loaded:false},memDrawer:null,me:null,user:null,view:'login',tab:'cal',y:0,m:0,apps:{},locks:new Set(),sel:null,mode:null,form:null,editing:false,confirmCancel:false,notis:[],chan:null,err:'',busy:false,
+const S={sbClients:[],sbItems:[],sqp:null,platforms:[],slotPf:{},bank:[],vendors:[],vpoll:null,mem:{list:[],q:'',role:'all',st:'all',loaded:false},memDrawer:null,me:null,user:null,view:'login',tab:'cal',y:0,m:0,apps:{},locks:new Set(),sel:null,mode:null,form:null,editing:false,confirmCancel:false,notis:[],chan:null,err:'',busy:false,
   customCos:[],su:{coMode:'search',coQ:'',coSel:''},al:{scope:'month',y:0,m:0,from:'',to:'',q:'',st:'all'},drawer:null,pref:null};
 
 const $=(id)=>document.getElementById(id);
@@ -116,7 +116,7 @@ function fromRow(r){
   return{id:r.id,key:r.slot_key,date:r.event_date,meal:r.meal,slot:r.slot,company:r.company,userId:r.user_id,applicant:r.applicant||'',status:r.status,acad:r.acad,type:r.type,mode:r.mode,cat:r.category||'',
     leadItem:r.lead_item||'',item:r.item||'',title:r.title,topic:r.topic||'',speakers:Array.isArray(r.speakers)?r.speakers:[],recruit:r.recruit==null?'':String(r.recruit),surveyOn:!!r.survey_on,survey:r.survey||'',
     pm:r.pm||'',adjustNote:r.adjust_note||'',adminRegistered:!!r.admin_registered,priceList:r.price_list,vendorId:r.vendor_id==null?null:r.vendor_id,startTime:r.start_time||'',endTime:r.end_time||'',progress:r.progress||'진행예정',surveyStatus:r.survey_status||'',
-    venue:r.venue||'',rentalStart:r.rental_start||'',rentalEnd:r.rental_end||'',onsite:!!r.onsite_support,onsiteReason:r.onsite_reason||'',rebroadcast:!!r.rebroadcast_ok,surveyQ:Array.isArray(r.survey_questions)?r.survey_questions:[],platformId:r.platform_id==null?null:r.platform_id,adm};
+    venue:r.venue||'',rentalStart:r.rental_start||'',rentalEnd:r.rental_end||'',onsite:!!r.onsite_support,onsiteReason:r.onsite_reason||'',rebroadcast:!!r.rebroadcast_ok,surveyQ:Array.isArray(r.survey_questions)?r.survey_questions.map(x=>typeof x==='string'?{src:'custom',q:x}:x):[],platformId:r.platform_id==null?null:r.platform_id,adm};
 }
 function toRow(f,key){
   const [date,meal,n]=key.split('_');const p=calcPrice(f);
@@ -126,8 +126,8 @@ function toRow(f,key){
     venue:(f.venue||'').trim(),rental_start:f.rentalStart||'',rental_end:f.rentalEnd||'',onsite_support:!!f.onsite,onsite_reason:f.onsite?(f.onsiteReason||'').trim():'',rebroadcast_ok:!!f.rebroadcast,
     survey_questions:f.surveyOn?surveyQOut(f):[]};
 }
-function surveyQOut(f){return (f.surveyQ||[]).slice(0,SURVEY_Q[f.survey]||0).map(x=>(x.q||'').trim());}
-function ensureSurveyQ(f){const n=f.surveyOn?(SURVEY_Q[f.survey]||0):0;f.surveyQ=f.surveyQ||[];while(f.surveyQ.length<n)f.surveyQ.push({mode:'bank',q:''});}
+function surveyQOut(f){return (f.surveyQ||[]).slice(0,SURVEY_Q[f.survey]||0).map(x=>x.src==='bank'?{src:'bank',id:x.id,group:x.group||null,q:x.q}:{src:'custom',q:(x.q||'').trim()}).filter(x=>x.q);}
+function ensureSurveyQ(f){f.surveyQ=(f.surveyQ||[]).filter(x=>x&&x.q);}
 function speakersOut(f){
   const sym=isSympo(f);const out=[];
   if(sym&&f.chair.mode==='sep'&&(f.chair.spk.trim()||f.chair.aff.trim()))out.push({role:'chair',spk:f.chair.spk.trim(),aff:f.chair.aff.trim()});
@@ -144,7 +144,7 @@ function formFromApp(x){
   const ci=sp.findIndex(s=>s.chair);
   const chair=ch?{mode:'sep',idx:-1,spk:ch.spk||'',aff:ch.aff||''}:(ci>=0?{mode:'spk',idx:ci,spk:'',aff:''}:{mode:'none',idx:-1,spk:'',aff:''});
   sp=sp.map(s=>({spk:s.spk,aff:s.aff,topic:s.topic}));
-  const f={acad:x.acad,type:normType(x.type),mode:x.mode,company:x.company,cat:x.cat,venue:x.venue||'',rentalStart:x.rentalStart||'',rentalEnd:x.rentalEnd||'',onsite:!!x.onsite,onsiteReason:x.onsiteReason||'',rebroadcast:!!x.rebroadcast,platformId:x.platformId,surveyQ:(x.surveyQ||[]).map(q=>({mode:S.bank.some(b=>b.question===q)?'bank':'custom',q:q})),leadItem:x.leadItem,items:x.item?x.item.split(/\s*,\s*/).filter(Boolean):[''],title:x.title,topic:x.topic,speakers:sp.length?sp:[{spk:'',aff:'',topic:''}],chair,recruit:x.recruit,surveyOn:x.surveyOn,survey:x.survey,pm:x.pm,startTime:x.startTime||'',endTime:x.endTime||''};
+  const f={acad:x.acad,type:normType(x.type),mode:x.mode,company:x.company,cat:x.cat,venue:x.venue||'',rentalStart:x.rentalStart||'',rentalEnd:x.rentalEnd||'',onsite:!!x.onsite,onsiteReason:x.onsiteReason||'',rebroadcast:!!x.rebroadcast,platformId:x.platformId,surveyQ:(x.surveyQ||[]).map(q=>Object.assign({},q)),leadItem:x.leadItem,items:x.item?x.item.split(/\s*,\s*/).filter(Boolean):[''],title:x.title,topic:x.topic,speakers:sp.length?sp:[{spk:'',aff:'',topic:''}],chair,recruit:x.recruit,surveyOn:x.surveyOn,survey:x.survey,pm:x.pm,startTime:x.startTime||'',endTime:x.endTime||''};
   if(!f.items.length)f.items=[''];
   padSympo(f);return f;
 }
@@ -172,7 +172,12 @@ async function loadPlatforms(){
   if(S.tab==='cal'&&$('cal')){renderCal();renderLegend();}
   if(S.tab==='vendors')renderVendorsPage();
 }
-async function loadBank(){const r=await sb.from('survey_bank').select('*').order('id').limit(5000);if(!r.error)S.bank=r.data;}
+async function loadBank(){
+  const [c,i,b]=await Promise.all([sb.from('survey_clients').select('*').order('client_id'),sb.from('survey_bank_items').select('client_id,item_id,group_id,subject,qtype,description').order('item_id',{ascending:false}).limit(5000),sb.from('survey_bank').select('*').order('id',{ascending:false}).limit(3000)]);
+  if(!c.error)S.sbClients=c.data;if(!i.error)S.sbItems=i.data;if(!b.error)S.bank=b.data;
+  if(S.tab==='survey')renderSurveyPage();
+}
+const clientOf=co=>(S.sbClients||[]).find(c=>c.company===co&&c.active);
 async function loadVendors(){const r=await sb.from('vendors').select('*').order('name');if(!r.error)S.vendors=r.data;}
 const vendorName=(id)=>{const v=S.vendors.find(x=>x.id===id);return v?v.name:'';};
 async function refreshApps(){
@@ -246,7 +251,7 @@ function renderTop(){
   if(S.me){
     const unread=S.notis.filter(n=>!n.read).length;
     const tab=(id,label,extra)=>'<button type="button" data-tab="'+id+'"'+(S.tab===id?' aria-current="page"':'')+'>'+label+(extra||'')+'</button>';
-    h+='<nav class="tabs" aria-label="메뉴">'+(APP==='admin'?tab('cal','일정 관리')+tab('all','전체 신청 현황')+tab('vendors','진행업체')+tab('members','회원 관리'):isVendor()?tab('cal','배정 일정')+tab('mine','배정 목록'):tab('cal','일정 신청')+tab('mine','내 신청 현황'))+tab('noti','알림',unread?'<span class="badge">'+unread+'</span>':'')+'</nav>';
+    h+='<nav class="tabs" aria-label="메뉴">'+(APP==='admin'?tab('cal','일정 관리')+tab('all','전체 신청 현황')+tab('vendors','진행업체')+tab('survey','심화설문 문항')+tab('members','회원 관리'):isVendor()?tab('cal','배정 일정')+tab('mine','배정 목록'):tab('cal','일정 신청')+tab('mine','내 신청 현황'))+tab('noti','알림',unread?'<span class="badge">'+unread+'</span>':'')+'</nav>';
     h+='<div class="who"><span class="co">'+esc(S.me.company)+'</span><span>'+esc(S.me.name)+' 님</span>'+(isAdmin()?'<span class="role">관리자</span>':'')+(isVendor()?'<span class="role" style="border-color:#60A5FA;color:#BFDBFE">외주사</span>':'')+'<button type="button" class="btn-ghost-bar" data-act="logout">로그아웃</button></div>';
   }
   $('topbar').innerHTML=h;
@@ -427,6 +432,7 @@ function renderApp(){
   else if(S.tab==='all')renderLedgerShell();
   else if(S.tab==='members')renderMembersShell();
   else if(S.tab==='vendors')renderVendorsPage();
+  else if(S.tab==='survey'){renderSurveyPage();loadBank();loadSyncLog();}
   else renderNoti();
 }
 function renderLegend(){
@@ -692,17 +698,13 @@ function formHtml(){
   h+='<div class="row2"><div class="fld"><label for="f-rec">모집 인원 수</label><input id="f-rec" data-f="recruit" type="number" inputmode="numeric" min="0" step="100" placeholder="예) 3000" value="'+esc(f.recruit)+'"></div>'
    +'<div class="fld"><label for="f-pm">담당PM</label><input id="f-pm" data-f="pm" placeholder="이름 / 연락처" value="'+esc(f.pm)+'"></div></div>';
   h+='<div class="box" style="background:var(--surface)"><label class="chk"><input type="checkbox" id="f-survey"'+(f.surveyOn?' checked':'')+'>심화설문 신청</label>';
-  if(f.surveyOn){h+='<span style="font-size:12px;color:var(--ink-2)">설문 유형을 하나 선택하세요 <span class="req-mark">*</span>'+(SURVEY_BANK_ON?' · 주관식 문항: 인식형 0 · 리뷰형 1 · 분석형 2 · 적용형 3':'')+'</span><div class="pills">'+SURVEYS.map(x=>'<button type="button" data-pick="survey:'+x+'" aria-pressed="'+(f.survey===x)+'">'+x+'</button>').join('')+'</div>';
+  if(f.surveyOn){h+='<span style="font-size:12px;color:var(--ink-2)">설문 유형을 하나 선택하세요 <span class="req-mark">*</span> · 주관식 문항: 인식형 0 · 리뷰형 1 · 분석형 2 · 적용형 3</span><div class="pills">'+SURVEYS.map(x=>'<button type="button" data-pick="survey:'+x+'" aria-pressed="'+(f.survey===x)+'">'+x+'</button>').join('')+'</div>';
     const nq=SURVEY_Q[f.survey]||0;
-    if(nq){const item=surveyItem(f),co=isAdmin()?f.company.trim():S.me.company;
-      const bank=S.bank.filter(b=>b.company===co&&b.item===item&&b.survey_type===f.survey);
-      h+='<span class="fhint">'+(item?'품목 <b>'+esc(item)+'</b>의 '+esc(f.survey)+' 문항은행에서 '+nq+'개를 고르세요. 원하는 문항이 없으면 ‘직접 작성’ — 작성한 문항은 문항은행에 자동으로 추가됩니다.':'리드 품목(또는 품목)을 입력하면 해당 품목의 문항은행에서 고를 수 있습니다. 지금은 직접 작성할 수 있습니다.')+'</span>';
-      for(let i=0;i<nq;i++){const x=f.surveyQ[i];const inBank=bank.some(b=>b.question===x.q);const mode=(x.mode==='custom'||(x.q&&!inBank))?'custom':'bank';
-        h+='<div class="fld"><label for="sq-'+i+'">주관식 문항 '+(i+1)+' <span class="req-mark">*</span></label><select id="sq-'+i+'" data-sqsel="'+i+'"><option value="">문항 선택</option>'
-         +bank.map(b=>'<option value="b'+b.id+'"'+(mode==='bank'&&b.question===x.q?' selected':'')+'>'+esc(b.question)+'</option>').join('')
-         +'<option value="__custom"'+(mode==='custom'?' selected':'')+'>✎ 직접 작성</option></select>'
-         +(mode==='custom'?'<textarea data-sq="'+i+'" aria-label="주관식 문항 '+(i+1)+' 직접 작성" placeholder="문항을 입력하세요">'+esc(x.q)+'</textarea>':'')+'</div>';}
-    }}
+    if(nq){const sel=f.surveyQ.slice(0,nq);
+      h+='<div class="sqsel"><div class="sqhead"><b>주관식 문항</b> <span class="fhint">'+sel.length+' / '+nq+' 선택</span> <span class="req-mark">*</span></div>';
+      h+=sel.length?'<ol class="sqlist">'+sel.map((x,i)=>'<li><span class="sqsrc '+(x.src==='bank'?'b':'c')+'">'+(x.src==='bank'?'문항은행':'직접 입력')+'</span>'+esc(x.q)+'<button type="button" class="linkbtn" data-sqdel="'+i+'" aria-label="'+(i+1)+'번 문항 빼기">빼기</button></li>').join('')+'</ol>':'<span class="fhint">아직 고른 문항이 없습니다.</span>';
+      h+='<button type="button" class="btn" data-act="sqOpen">'+(sel.length?'문항 다시 고르기':'문항은행에서 문항 고르기')+'</button></div>';}
+  }
   h+='</div>';
   h+='<div class="box" style="background:var(--surface)"><label class="chk"><input type="checkbox" id="f-rebro"'+(f.rebroadcast?' checked':'')+'><b>재송출에 동의합니다</b></label><span class="fhint" style="padding-left:26px">행사 후 다시보기 재송출 편성에 활용됩니다.</span></div>';
   h+='<div class="price" id="price">'+priceHtml()+'</div>';
@@ -722,7 +724,7 @@ function detailHtml(){
   if(a.adjustNote)h+='<div class="note adj">'+esc(a.adjustNote)+'</div>';
   const sp=speakersText(a,'\n')||'-';
   const pf=pfFor(a.slot,a);
-  const rows=[['송출 플랫폼',pf?pf.name:'외부 플랫폼(미지정)'],['진행 시간',timeText(a)||'-'],['행사 장소',venueText(a)||'-']].concat(a.onsite?[['현장 지원',a.onsiteReason||'필요']]:[]).concat([['재송출 동의',a.rebroadcast?'동의':'미동의'],['웨비나 진행',a.progress],['설문 진행',surveyStText(a)],['학술 구분',a.acad],['회사',a.company],['신청자',a.applicant||'-'],['카테고리',catLabel(a.cat)||'-'],['리드 품목',a.leadItem||'-'],['품목',a.item||'-'],['행사명',a.title],['연제',a.topic||'-'],[isSympo(a)?'좌장 · 연자 · 주제':'연자 · 소속',sp],['모집 인원',a.recruit?fmtN(a.recruit)+'명':'-'],['심화설문',a.surveyOn?'신청 · '+a.survey:'미신청']]).concat(a.surveyQ&&a.surveyQ.length?[['설문 문항',a.surveyQ.map((q,i)=>(i+1)+'. '+q).join('\n')]]:[]).concat([['담당PM',a.pm||'-']]);
+  const rows=[['송출 플랫폼',pf?pf.name:'외부 플랫폼(미지정)'],['진행 시간',timeText(a)||'-'],['행사 장소',venueText(a)||'-']].concat(a.onsite?[['현장 지원',a.onsiteReason||'필요']]:[]).concat([['재송출 동의',a.rebroadcast?'동의':'미동의'],['웨비나 진행',a.progress],['설문 진행',surveyStText(a)],['학술 구분',a.acad],['회사',a.company],['신청자',a.applicant||'-'],['카테고리',catLabel(a.cat)||'-'],['리드 품목',a.leadItem||'-'],['품목',a.item||'-'],['행사명',a.title],['연제',a.topic||'-'],[isSympo(a)?'좌장 · 연자 · 주제':'연자 · 소속',sp],['모집 인원',a.recruit?fmtN(a.recruit)+'명':'-'],['심화설문',a.surveyOn?'신청 · '+a.survey:'미신청']]).concat(a.surveyQ&&a.surveyQ.length?[['설문 문항',a.surveyQ.map((q,i)=>(i+1)+'. '+sqText(q)+(q.src==='custom'?' (직접 입력)':'')).join('\n')]]:[]).concat([['담당PM',a.pm||'-']]);
   if(isAdmin())rows.push(['진행업체',vendorName(a.vendorId)||'미배정']);
   h+='<dl class="kv">'+rows.map(r=>'<div><dt>'+r[0]+'</dt><dd>'+esc(r[1])+'</dd></div>').join('')+'</dl>';
   h+='<div class="note info" style="display:flex;justify-content:space-between;align-items:baseline;gap:8px"><span>예상 금액</span><b style="font-size:18px;font-variant-numeric:tabular-nums">'+p+'</b></div>';
@@ -770,7 +772,8 @@ async function submitForm(){
   if(!live&&(!f.venue.trim()||!f.rentalStart||!f.rentalEnd)){S.err='웹심포지움은 행사 장소와 대관 시작·종료 시간을 입력해 주세요.';renderPanel();(!f.venue.trim()?$('f-venue'):!f.rentalStart?$('f-rs'):$('f-re')).focus();return;}
   if(f.rentalStart&&f.startTime){const lim=toMin(f.startTime)-180;if(toMin(f.rentalStart)>lim){S.err='대관 시작 시간은 행사 시작 3시간 전('+toHM(Math.max(0,lim))+') 이전이어야 합니다.';renderPanel();return;}}
   if(f.rentalStart&&f.rentalEnd&&f.rentalEnd<=f.rentalStart){S.err='대관 종료 시간은 대관 시작보다 늦어야 합니다.';renderPanel();return;}
-  if(f.surveyOn&&f.survey){const qs=surveyQOut(f);if(qs.some(q=>!q)){S.err=f.survey+'은(는) 주관식 문항 '+qs.length+'개를 모두 고르거나 작성해야 합니다.';renderPanel();return;}}
+  if(f.surveyOn&&!f.survey){S.err='심화설문 유형을 선택해 주세요.';renderPanel();return;}
+  if(f.surveyOn&&(SURVEY_Q[f.survey]||0)&&surveyQOut(f).length<SURVEY_Q[f.survey]){S.err=f.survey+'은(는) 주관식 문항 '+SURVEY_Q[f.survey]+'개를 골라야 합니다. ‘문항은행에서 문항 고르기’를 눌러 주세요.';renderPanel();return;}
   if(isAdmin()&&!f.company.trim()){S.err='신청 회사를 입력해 주세요.';renderPanel();return;}
   if(!f.startTime||!f.endTime){S.err='진행 시간(시작 · 종료)을 입력해 주세요.';renderPanel();return;}
   if(f.endTime<=f.startTime){S.err='종료 시간은 시작 시간보다 늦어야 합니다.';renderPanel();return;}
@@ -791,8 +794,8 @@ async function submitForm(){
   S.busy=false;
   if(r.error){S.err=errMsg(r.error,'저장하지 못했습니다. 잠시 후 다시 시도하세요.');renderPanel();return;}
   if(f.surveyOn&&(SURVEY_Q[f.survey]||0)){const item=surveyItem(f),co=r.data.company;
-    const rows=(f.surveyQ||[]).slice(0,SURVEY_Q[f.survey]).filter(x=>x.q.trim()&&!S.bank.some(b=>b.company===co&&b.item===item&&b.survey_type===f.survey&&b.question===x.q.trim())).map(x=>({company:co,item,survey_type:f.survey,question:x.q.trim(),created_by:S.me.id}));
-    if(item&&rows.length){await sb.from('survey_bank').upsert(rows,{onConflict:'company,item,survey_type,question',ignoreDuplicates:true});loadBank();}}
+    const rows=surveyQOut(f).filter(x=>x.src==='custom'&&!S.bank.some(b=>b.company===co&&b.item===item&&b.survey_type===f.survey&&b.question===x.q)).map(x=>({company:co,item,survey_type:f.survey,question:x.q,created_by:S.me.id,slot_key:r.data.slot_key}));
+    if(rows.length){const u=await sb.from('survey_bank').upsert(rows,{onConflict:'company,item,survey_type,question',ignoreDuplicates:true});if(u.error)toast('직접 입력 문항을 문항 목록에 저장하지 못했습니다.');loadBank();}}
   const was=S.editing;S.editing=false;S.mode='detail';
   S.apps[key]=Object.assign(fromRow(r.data),{adm:(S.apps[key]&&S.apps[key].adm)||fromRow(r.data).adm});S.locks.add(key);
   toast(was?'수정 내용을 저장했습니다.':(isAdmin()?'일정을 등록했습니다.':'신청이 접수되었습니다.'));
@@ -825,7 +828,7 @@ const FIELD_LABEL={status:'신청 상태',acad:'학술 구분',type:'유형',mod
 const HIST_SKIP=new Set(['slot_key','user_id','applicant','admin_registered','event_date','meal','slot','created_at','id','application_id']);
 function histVal(k,v){if(v==null||v==='')return'(빈칸)';if(k==='status')return ST[v]?ST[v].label:v;if(k==='platform_id'){const p=pfById(v);return p?p.name:String(v);}if(k==='vendor_id')return vendorName(v)||String(v);
   if(k==='speakers'&&Array.isArray(v))return v.map(x=>(x.role==='chair'?'[좌장] ':'')+(x.spk||'')+(x.aff?'('+x.aff+')':'')+(x.topic?' – '+x.topic:'')).join(', ')||'(없음)';
-  if(Array.isArray(v))return v.join(' / ')||'(없음)';if(typeof v==='boolean')return v?'예':'아니오';const t=typeof v==='object'?JSON.stringify(v):String(v);return t.length>120?t.slice(0,120)+'…':t;}
+  if(Array.isArray(v))return v.map(x=>typeof x==='object'&&x?(x.q||JSON.stringify(x)):x).join(' / ')||'(없음)';if(typeof v==='boolean')return v?'예':'아니오';const t=typeof v==='object'?JSON.stringify(v):String(v);return t.length>120?t.slice(0,120)+'…':t;}
 async function loadHistory(){
   const a=S.apps[S.sel];const box=$('histBox');if(!a||!box)return;box.innerHTML='<span class="fhint">불러오는 중…</span>';
   const r=await sb.from('application_history').select('*').eq('application_id',a.id).order('created_at',{ascending:false}).limit(200);
@@ -839,6 +842,86 @@ async function loadHistory(){
   box.innerHTML=rows.length?'<div class="histwrap"><table class="histtbl"><thead><tr><th>수정 시각</th><th>수정한 사람</th><th>항목</th><th>변경 전</th><th>변경 후</th></tr></thead><tbody>'
     +rows.map(c=>'<tr><td>'+esc(c[0])+'</td><td>'+esc(c[1])+'</td><td>'+esc(c[2])+'</td><td class="hb">'+esc(c[3])+'</td><td class="ha">'+esc(c[4])+'</td></tr>').join('')+'</tbody></table></div>'
     :'<span class="fhint">표시할 변경 내용이 없습니다.</span>';
+}
+/* ---------- 심화설문 문항 선택 팝업 ---------- */
+function sqpCompany(){const f=S.form;return isAdmin()?(f.company||'').trim():S.me.company;}
+function openSqp(){
+  const f=S.form;if(!f)return;const n=SURVEY_Q[f.survey]||0;if(!n)return;
+  S.sqp={sel:f.surveyQ.slice(0,n).map(x=>Object.assign({},x)),q:'',g:'',n};S.memDrawer='sqp';
+  const co=sqpCompany(),cl=clientOf(co);
+  const items=cl?S.sbItems.filter(x=>x.client_id===cl.client_id):[];
+  const groups=[...new Set(items.map(x=>x.group_id))].filter(x=>x!=null).sort((a,b)=>b-a);
+  $('drawerHost').innerHTML='<div class="scrim" id="scrim"><div class="drawer sqp" role="dialog" aria-modal="true" aria-labelledby="sqp-t">'
+   +'<div class="dh2"><div><div style="font-size:12px;color:var(--accent);font-weight:500">'+esc(co||'회사 미지정')+' · '+esc(f.survey)+' 주관식 '+n+'문항</div><div id="sqp-t" style="font-size:17px;font-weight:700">심화설문 문항 선택</div></div><button type="button" class="iconbtn" data-act="closeRec" aria-label="닫기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>'
+   +'<div class="sec">'+(cl?'<div class="row2"><div class="fld"><label for="sqp-q">문항 검색</label><input id="sqp-q" type="search" placeholder="예) 처방, 환자군, 도입" autocomplete="off"></div>'
+      +'<div class="fld"><label for="sqp-g">문항 그룹</label><select id="sqp-g"><option value="">전체 ('+items.length+')</option>'+groups.map(g=>'<option value="'+g+'">그룹 '+g+' ('+items.filter(x=>x.group_id===g).length+')</option>').join('')+'<option value="custom">직접 입력 문항</option></select></div></div>'
+      +'<span class="fhint">빌웨이 설문 관리자 문항은행 · 매일 오전 8시 갱신</span>'
+     :'<div class="note info">'+esc(co||'이 회사')+'는 문항은행이 연결되어 있지 않습니다. 아래에 문항을 직접 입력해 주세요.</div>')
+   +'<div id="sqpSel"></div><div id="sqpList" class="sqplist" role="list"></div>'
+   +'<div class="fld"><label for="sqp-new">원하는 문항이 없으면 직접 입력</label><textarea id="sqp-new" placeholder="새 주관식 문항을 입력하세요"></textarea><button type="button" class="btn sm" style="align-self:flex-start" data-act="sqpAdd">+ 직접 입력 문항 추가</button><span class="fhint">직접 입력한 문항은 신청 저장 시 세미나 신청 DB에 기록되어 관리자가 확인합니다.</span></div>'
+   +'</div><div class="foot"><button type="button" class="btn primary" style="flex:1" data-act="sqpDone" id="sqpDoneBtn">선택 완료</button><button type="button" class="btn" data-act="closeRec">취소</button></div></div></div>';
+  renderSqpList();const q=$('sqp-q')||$('sqp-new');q&&q.focus();
+}
+function renderSqpList(){
+  const p=S.sqp;if(!p)return;const co=sqpCompany(),cl=clientOf(co);
+  const q=p.q.trim().toLowerCase();const picked=k=>p.sel.some(x=>(x.src==='bank'?'b'+x.id:'c'+x.q)===k);
+  let rows=[];
+  if(p.g!=='custom'&&cl)rows=S.sbItems.filter(x=>x.client_id===cl.client_id&&(!p.g||String(x.group_id)===p.g)&&(!q||(x.subject+' '+x.description).toLowerCase().includes(q))).map(x=>({k:'b'+x.item_id,src:'bank',id:x.item_id,group:x.group_id,q:x.subject,d:x.description,t:QTYPE[x.qtype]||x.qtype,meta:'그룹 '+(x.group_id??'-')+' · #'+x.item_id}));
+  if(!p.g||p.g==='custom'){const own=[...new Map(S.bank.filter(b=>b.company===co&&(!q||b.question.toLowerCase().includes(q))).map(b=>[b.question,b])).values()];
+    rows=rows.concat(own.map(b=>({k:'c'+b.question,src:'custom',q:b.question,d:'',t:'직접 입력',meta:(b.item?b.item+' · ':'')+(b.survey_type||'')})));}
+  const list=$('sqpList');const st=list?list.scrollTop:0;
+  if(list)list.innerHTML=rows.length?rows.slice(0,300).map(r=>'<label class="sqpi'+(picked(r.k)?' on':'')+'" role="listitem"><input type="checkbox" data-sqpick="'+esc(r.k)+'"'+(picked(r.k)?' checked':'')+'><span><span class="sqpq">'+esc(r.q)+'</span>'+(r.d?'<span class="sqpd">'+esc(r.d)+'</span>':'')+'<span class="sqpm"><span class="sqsrc '+(r.src==='bank'?'b':'c')+'">'+esc(r.t)+'</span> '+esc(r.meta)+'</span></span></label>').join('')+(rows.length>300?'<span class="fhint">검색 결과가 많아 300개까지 표시합니다. 검색어를 더 입력하세요.</span>':'')
+    :'<span class="fhint">'+(cl?'조건에 맞는 문항이 없습니다.':'')+'</span>';
+  const sel=$('sqpSel');
+  if(sel)sel.innerHTML='<div class="sqhead"><b>선택한 문항</b> <span class="fhint">'+p.sel.length+' / '+p.n+'</span></div>'+(p.sel.length?'<ol class="sqlist">'+p.sel.map((x,i)=>'<li><span class="sqsrc '+(x.src==='bank'?'b':'c')+'">'+(x.src==='bank'?'문항은행':'직접 입력')+'</span>'+esc(x.q)+'<button type="button" class="linkbtn" data-sqprm="'+i+'">빼기</button></li>').join('')+'</ol>':'');
+  const b=$('sqpDoneBtn');if(b)b.textContent='선택 완료 ('+p.sel.length+'/'+p.n+')';
+  window.__sqpRows=rows;if(list)list.scrollTop=st;
+}
+function sqpToggle(k,on,el){
+  const p=S.sqp;const r=(window.__sqpRows||[]).find(x=>x.k===k);if(!r)return;
+  const i=p.sel.findIndex(x=>(x.src==='bank'?'b'+x.id:'c'+x.q)===k);
+  if(on&&i<0){if(p.sel.length>=p.n){el.checked=false;toast(S.form.survey+'은(는) '+p.n+'문항까지 고를 수 있습니다. 다른 문항을 빼고 골라 주세요.');return;}
+    p.sel.push(r.src==='bank'?{src:'bank',id:r.id,group:r.group,q:r.q}:{src:'custom',q:r.q});}
+  else if(!on&&i>=0)p.sel.splice(i,1);
+  renderSqpList();
+}
+function sqpAddCustom(){
+  const p=S.sqp;const t=($('sqp-new').value||'').trim();
+  if(t.length<5){toast('문항을 5글자 이상 입력하세요.');return;}
+  if(p.sel.length>=p.n){toast(p.n+'문항을 이미 골랐습니다. 다른 문항을 빼고 추가해 주세요.');return;}
+  if(p.sel.some(x=>x.q===t)){toast('이미 고른 문항입니다.');return;}
+  p.sel.push({src:'custom',q:t});$('sqp-new').value='';renderSqpList();
+}
+function sqpDone(){const p=S.sqp;if(!p||!S.form)return;S.form.surveyQ=p.sel.slice(0,p.n);S.memDrawer=null;S.sqp=null;$('drawerHost').innerHTML='';renderPanel();}
+/* ---------- admin: 심화설문 문항 ---------- */
+async function loadSyncLog(){const r=await sb.from('survey_sync_log').select('*').order('id',{ascending:false}).limit(10);if(!r.error){S.syncLog=r.data;if(S.tab==='survey')renderSurveyPage();}}
+function renderSurveyPage(){
+  const cl=S.sbClients||[],logs=S.syncLog||[];const fmt=t=>{if(!t)return'-';const d=new Date(t);return (d.getMonth()+1)+'/'+d.getDate()+' '+pad(d.getHours())+':'+pad(d.getMinutes());};
+  const nameOf=id=>{const m=(S.mem.list||[]).find(x=>x.id===id);return m?m.name:'';};
+  if(!S.mem.loaded&&!S.mem.loading){S.mem.loading=true;loadMembers().then(()=>{S.mem.loading=false;if(S.tab==='survey')renderSurveyPage();});}
+  let h='<div class="toolbar"><div><h1>심화설문 문항</h1><p class="sub">빌웨이 설문 관리자 문항은행을 매일 오전 8시에 통째로 갱신합니다. 클라이언트 ID에 연결된 제약사 회원만 해당 문항을 보고 고를 수 있습니다.</p></div>'
+   +'<button type="button" class="btn primary sm" style="height:44px" data-act="syncNow">지금 갱신</button></div>';
+  h+='<h2 class="h2s">클라이언트 ↔ 제약사 연결</h2><div class="listbox"><table class="list" style="min-width:560px"><thead><tr><th>클라이언트 ID</th><th>제약사(회원 소속명과 같게)</th><th>사용</th><th>문항 수</th><th></th></tr></thead><tbody>'
+   +cl.map(c=>'<tr><td>'+c.client_id+'</td><td><input id="sc-co-'+c.client_id+'" value="'+esc(c.company)+'" aria-label="클라이언트 '+c.client_id+' 제약사"></td><td><input type="checkbox" id="sc-on-'+c.client_id+'"'+(c.active?' checked':'')+' aria-label="사용"></td><td>'+S.sbItems.filter(x=>x.client_id===c.client_id).length+'</td><td><button type="button" class="btn sm" data-scsave="'+c.client_id+'">저장</button></td></tr>').join('')
+   +'<tr><td><input id="sc-new-id" type="number" min="1" placeholder="ID" aria-label="새 클라이언트 ID" style="width:80px"></td><td><input id="sc-new-co" placeholder="예) 한미약품" aria-label="새 제약사"></td><td></td><td></td><td><button type="button" class="btn sm" data-act="scAdd">+ 추가</button></td></tr></tbody></table></div>';
+  h+='<h2 class="h2s">최근 갱신 기록</h2><div class="listbox"><table class="list" style="min-width:560px"><thead><tr><th>시각</th><th>클라이언트</th><th>결과</th><th>문항</th><th>내용</th></tr></thead><tbody>'
+   +(logs.length?logs.map(l=>'<tr><td>'+fmt(l.created_at)+'</td><td>'+(l.client_id??'-')+'</td><td>'+(l.ok?'<b style="color:var(--ok-ink)">성공</b>':'<b style="color:var(--req-ink,#b91c1c)">실패</b>')+'</td><td>'+(l.items||'')+'</td><td>'+esc(l.message)+'</td></tr>').join(''):'<tr><td colspan="5">아직 갱신 기록이 없습니다.</td></tr>')+'</tbody></table></div>';
+  const custom=S.bank||[];
+  h+='<h2 class="h2s">직접 입력 문항 <span class="fhint">PM이 신청서에서 새로 입력한 문항 ('+custom.length+')</span></h2><div class="listbox"><table class="list" style="min-width:760px"><thead><tr><th>입력일</th><th>제약사</th><th>품목</th><th>유형</th><th>문항</th><th>입력자</th><th>일정</th></tr></thead><tbody>'
+   +(custom.length?custom.map(b=>'<tr><td>'+fmt(b.created_at)+'</td><td>'+esc(b.company)+'</td><td>'+esc(b.item||'-')+'</td><td>'+esc(b.survey_type||'-')+'</td><td style="white-space:normal;min-width:260px">'+esc(b.question)+'</td><td>'+esc(nameOf(b.created_by)||'-')+'</td><td>'+(b.slot_key?esc(slotLabel(b.slot_key)):'-')+'</td></tr>').join(''):'<tr><td colspan="7">직접 입력된 문항이 없습니다.</td></tr>')+'</tbody></table></div>';
+  $('main').innerHTML=h;
+}
+async function saveSurveyClient(id){
+  let r;
+  if(id==null){const nid=Number($('sc-new-id').value),co=($('sc-new-co').value||'').trim();if(!nid||co.length<2){toast('클라이언트 ID와 제약사명을 입력하세요.');return;}r=await sb.from('survey_clients').insert({client_id:nid,company:co});}
+  else{const co=($('sc-co-'+id).value||'').trim();if(co.length<2){toast('제약사명을 입력하세요.');return;}r=await sb.from('survey_clients').update({company:co,active:$('sc-on-'+id).checked}).eq('client_id',id);}
+  if(r.error){toast(errMsg(r.error,'저장하지 못했습니다.'));return;}toast('저장했습니다. 새 클라이언트 문항은 다음 갱신 때 들어옵니다.');loadBank();
+}
+async function syncSurveyNow(){
+  toast('문항은행을 갱신하는 중입니다… (최대 1분)');
+  const r=await sb.functions.invoke('sync-survey-bank',{body:{}});
+  const d=r.data||{};toast(r.error?'갱신하지 못했습니다. 아래 갱신 기록을 확인하세요.':d.skipped?'방금 갱신했습니다. 2분 뒤에 다시 시도하세요.':'갱신했습니다.');
+  loadBank();loadSyncLog();
 }
 async function saveProgress(){
   const a=S.apps[S.sel];const pg=$('pg-sel').value;if(pg===a.progress){toast('바뀐 내용이 없습니다.');return;}
@@ -900,7 +983,7 @@ const COLS=[
  ['no.',(a,k,i)=>i+1],['상태',a=>ST[a.status].label],['웨비나 진행',a=>a.progress],['일시',a=>a.date],['시간',a=>timeText(a)||((a.meal==='L'?'점심':'저녁')+' '+a.slot+'번')],
  ['CID',a=>a.adm.cid],['설문 진행',a=>surveyStText(a)],['설문 배포',a=>a.adm.surveyDist],['유형',a=>a.type],['송출형태',a=>a.mode],['송출 플랫폼',a=>{const p=pfFor(a.slot,a);return p?p.name:'외부(미지정)';}],['진행업체',a=>vendorName(a.vendorId)||a.adm.vendor],['채널',a=>a.adm.channel],['장소·대관',a=>venueText(a)||a.adm.place],['현장 지원',a=>a.onsite?(a.onsiteReason||'필요'):''],['재송출 동의',a=>a.rebroadcast?'동의':'미동의'],['행사 담당자',a=>a.adm.manager],
  ['구분',a=>a.acad],['회사',a=>a.company],['카테고리',a=>catLabel(a.cat)],['리드 품목',a=>a.leadItem],['품목',a=>a.item],['PM(내부)',a=>a.adm.pmInternal],
- ['행사명',a=>a.title],['연제',a=>a.topic],['강사명(소속)',a=>speakersText(a,'; ')],['PM',a=>a.pm],['설문 유형',a=>a.surveyOn?a.survey:'미신청'],['설문 문항',a=>(a.surveyQ||[]).map((q,i)=>(i+1)+'. '+q).join(' / ')],
+ ['행사명',a=>a.title],['연제',a=>a.topic],['강사명(소속)',a=>speakersText(a,'; ')],['PM',a=>a.pm],['설문 유형',a=>a.surveyOn?a.survey:'미신청'],['설문 문항',a=>(a.surveyQ||[]).map((q,i)=>(i+1)+'. '+sqText(q)+(q.src==='custom'?'(직접 입력)':'')).join(' / ')],
  ['모집 인원',a=>nOrBlank(a.recruit)],['신청자 수',a=>nOrBlank(a.adm.applicants)],['참석자 수',a=>nOrBlank(a.adm.attendees)],['설문 참여자 수',a=>nOrBlank(a.adm.surveyParticipants)],
  ['개인정보동의',a=>a.adm.privacy],['질문',a=>a.adm.questions],['다시보기',a=>a.adm.replay],
  ['심화설문 지급 여부',a=>a.adm.surveyPaid],['기본 금액',a=>basePrice(a)],['심화설문 지급',a=>nOrBlank(a.adm.surveyPay)],['심화설문 청구',a=>nOrBlank(a.adm.surveyBill)],['최종 금액',a=>finalPrice(a)]
@@ -981,7 +1064,7 @@ function openRecord(key){
   h+='<div class="foot"><button type="button" class="btn primary" style="flex:1" data-act="saveRec">기록 저장</button><button type="button" class="btn" data-act="closeRec">닫기</button></div></div></div>';
   $('drawerHost').innerHTML=h;$('rc-st').focus();
 }
-function closeRecord(){S.drawer=null;S.memDrawer=null;$('drawerHost').innerHTML='';if(S.tab==='all')renderLedger();if(S.tab==='members')renderMembers();if(S.tab==='vendors')renderVendorsPage();}
+function closeRecord(){const wasSq=S.memDrawer==='sqp';S.drawer=null;S.memDrawer=null;S.sqp=null;$('drawerHost').innerHTML='';if(wasSq){renderPanel();return;}if(S.tab==='all')renderLedger();if(S.tab==='members')renderMembers();if(S.tab==='vendors')renderVendorsPage();}
 /* ---------- admin: 진행업체 ---------- */
 function renderVendorsPage(){
   if(!S.mem.loaded&&!S.mem.loading){S.mem.loading=true;loadMembers().then(()=>{S.mem.loading=false;if(S.tab==='vendors')renderVendorsPage();});}
@@ -1262,7 +1345,7 @@ async function exportXlsx(){
 async function backupAll(){
   toast('백업 파일을 만드는 중입니다…');
   try{await loadScript('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js');}catch(e){toast('Excel 변환 도구를 불러오지 못했습니다.');return;}
-  const T=['applications','application_admin','application_history','profiles','vendors','platforms','slot_platforms','survey_bank','companies','categories','price_tiers','admin_invites','mail_outbox'];
+  const T=['applications','application_admin','application_history','profiles','vendors','platforms','slot_platforms','survey_bank','survey_clients','survey_bank_items','survey_sync_log','companies','categories','price_tiers','admin_invites','mail_outbox'];
   const XL=window.XLSX;const wb=XL.utils.book_new();const info=[['테이블','행 수']];
   for(const t of T){let rows=[],from=0;for(;;){const r=await sb.from(t).select('*').range(from,from+999);if(r.error){rows=null;break;}rows=rows.concat(r.data);if(r.data.length<1000)break;from+=1000;}
     if(!rows){info.push([t,'읽기 실패']);continue;}
@@ -1320,6 +1403,9 @@ document.addEventListener('click',async(e)=>{
   if(t.dataset.mem){openMember(t.dataset.mem);return;}
   if(t.dataset.vend){openVendor(Number(t.dataset.vend));return;}
   if(t.dataset.pf){openPlatform(Number(t.dataset.pf));return;}
+  if(t.dataset.sqdel!=null&&S.form){S.form.surveyQ.splice(Number(t.dataset.sqdel),1);renderPanel();return;}
+  if(t.dataset.sqprm!=null&&S.sqp){S.sqp.sel.splice(Number(t.dataset.sqprm),1);renderSqpList();return;}
+  if(t.dataset.scsave!=null){saveSurveyClient(Number(t.dataset.scsave));return;}
   if(t.dataset.delinv){const r=await sb.from('admin_invites').delete().eq('email',t.dataset.delinv);if(r.error)toast('초대를 취소하지 못했습니다.');else{toast('초대를 취소했습니다.');loadMembers();}return;}
   if(t.dataset.co){S.su.coSel=t.dataset.co;S.su.coMode='search';renderCoPicker();return;}
   if(t.dataset.scope){S.al.scope=t.dataset.scope;renderLedgerShell();return;}
@@ -1358,6 +1444,11 @@ document.addEventListener('click',async(e)=>{
   else if(a==='admSave')adminSave();
   else if(a==='saveProg')saveProgress();
   else if(a==='histLoad')loadHistory();
+  else if(a==='sqOpen')openSqp();
+  else if(a==='sqpDone')sqpDone();
+  else if(a==='sqpAdd')sqpAddCustom();
+  else if(a==='syncNow')syncSurveyNow();
+  else if(a==='scAdd')saveSurveyClient(null);
   else if(a==='backupAll')backupAll();
   else if(a==='newPf')openPlatform('new');
   else if(a==='savePf')savePlatform();
@@ -1395,7 +1486,7 @@ document.addEventListener('input',(e)=>{
   if(t.dataset.f){S.form[t.dataset.f]=t.value;if(['type','mode','recruit'].includes(t.dataset.f)&&$('price'))$('price').innerHTML=priceHtml();if(t.dataset.f==='startTime'||t.dataset.f==='endTime')syncTbar();}
   else if(t.dataset.sp){const i=Number(t.dataset.sp);S.form.speakers[i][t.dataset.spf]=t.value;if(t.dataset.spf==='spk'){const o=document.querySelector('#f-chair option[value="s'+i+'"]');if(o)o.textContent=chairOptLabel(S.form.speakers[i],i);}}
   else if(t.dataset.it){S.form.items[Number(t.dataset.it)]=t.value;}
-  else if(t.dataset.sq!=null){S.form.surveyQ[Number(t.dataset.sq)].q=t.value;}
+  else if(t.id==='sqp-q'&&S.sqp){S.sqp.q=t.value;renderSqpList();}
   else if(t.dataset.ch){S.form.chair[t.dataset.ch]=t.value;}
 });
 function setType(v){const f=S.form;if(f.type===v)return;f.type=v;f.startTime=TYPE_TIME[v][0];f.endTime=TYPE_TIME[v][1];
@@ -1423,8 +1514,8 @@ document.addEventListener('change',(e)=>{
   if(t.id==='f-onsite'){const f=S.form;f.onsite=t.checked;if(!f.onsite&&f.type==='라이브세미나')f.venue='zoom';else if(f.onsite&&f.venue==='zoom')f.venue='';renderPanel();return;}
   if(t.id==='f-rebro'){S.form.rebroadcast=t.checked;return;}
   if(t.id==='f-pf'){S.form.platformId=t.value===''?null:Number(t.value);renderPanel();return;}
-  if(t.dataset&&t.dataset.sqsel!=null&&S.form){const i=Number(t.dataset.sqsel);const x=S.form.surveyQ[i];
-    if(t.value==='__custom'){x.mode='custom';x.q='';}else if(t.value===''){x.mode='bank';x.q='';}else{const b=S.bank.find(b=>'b'+b.id===t.value);x.mode='bank';x.q=b?b.question:'';}renderPanel();return;}
+  if(t.id==='sqp-g'&&S.sqp){S.sqp.g=t.value;renderSqpList();return;}
+  if(t.dataset&&t.dataset.sqpick!=null&&S.sqp){sqpToggle(t.dataset.sqpick,t.checked,t);return;}
   if(t.id==='f-survey'){S.form.surveyOn=t.checked;if(!t.checked)S.form.survey='';renderPanel();}
   else if(t.dataset&&t.dataset.f&&S.form){S.form[t.dataset.f]=t.value;if($('price'))$('price').innerHTML=priceHtml();}
 });

@@ -899,8 +899,7 @@ function renderSurveyPage(){
   const cl=S.sbClients||[],logs=S.syncLog||[];const fmt=t=>{if(!t)return'-';const d=new Date(t);return (d.getMonth()+1)+'/'+d.getDate()+' '+pad(d.getHours())+':'+pad(d.getMinutes());};
   const nameOf=id=>{const m=(S.mem.list||[]).find(x=>x.id===id);return m?m.name:'';};
   if(!S.mem.loaded&&!S.mem.loading){S.mem.loading=true;loadMembers().then(()=>{S.mem.loading=false;if(S.tab==='survey')renderSurveyPage();});}
-  let h='<div class="toolbar"><div><h1>심화설문 문항</h1><p class="sub">빌웨이 설문 관리자 문항은행을 매일 오전 8시에 통째로 갱신합니다. 클라이언트 ID에 연결된 제약사 회원만 해당 문항을 보고 고를 수 있습니다.</p></div>'
-   +'<button type="button" class="btn primary sm" style="height:44px" data-act="syncNow">지금 갱신</button></div>';
+  let h='<div class="toolbar"><div><h1>심화설문 문항</h1><p class="sub">빌웨이 설문 관리자 문항은행을 사내 PC 수집 프로그램이 매일 오전 8시에 받아 통째로 갱신합니다. 바로 갱신하려면 그 PC에서 ‘지금 수집’을 실행하세요. 클라이언트 ID에 연결된 제약사 회원만 해당 문항을 보고 고를 수 있습니다.</p></div></div>';
   h+='<h2 class="h2s">클라이언트 ↔ 제약사 연결</h2><div class="listbox"><table class="list" style="min-width:560px"><thead><tr><th>클라이언트 ID</th><th>제약사(회원 소속명과 같게)</th><th>사용</th><th>문항 수</th><th></th></tr></thead><tbody>'
    +cl.map(c=>'<tr><td>'+c.client_id+'</td><td><input id="sc-co-'+c.client_id+'" value="'+esc(c.company)+'" aria-label="클라이언트 '+c.client_id+' 제약사"></td><td><input type="checkbox" id="sc-on-'+c.client_id+'"'+(c.active?' checked':'')+' aria-label="사용"></td><td>'+S.sbItems.filter(x=>x.client_id===c.client_id).length+'</td><td><button type="button" class="btn sm" data-scsave="'+c.client_id+'">저장</button></td></tr>').join('')
    +'<tr><td><input id="sc-new-id" type="number" min="1" placeholder="ID" aria-label="새 클라이언트 ID" style="width:80px"></td><td><input id="sc-new-co" placeholder="예) 한미약품" aria-label="새 제약사"></td><td></td><td></td><td><button type="button" class="btn sm" data-act="scAdd">+ 추가</button></td></tr></tbody></table></div>';

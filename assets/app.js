@@ -16,6 +16,7 @@ const DV_CATS=['감염성질환','알레르기질환','암질환','비만질환'
 const SURVEY_Q={'인식형':0,'리뷰형':1,'분석형':2,'적용형':3};
 const sqText=x=>typeof x==='string'?x:((x&&x.q)||'');
 const QTYPE={SHORT_ANSWER:'단답형',LONG_TEXT:'서술형'};
+function sqStateText(a){if(!a.surveyOn||!(SURVEY_Q[a.survey]||0))return'';if(a.sqConfirmed)return'확정'+(a.sqConfirmedBy?' ('+a.sqConfirmedBy+')':'');return (a.surveyQ||[]).length?'확정 대기':'문항 미선택';}
 const canNonAcad=()=>isAdmin()||!!(S.me&&S.me.company==='엠서클');
 const venueText=a=>(a.venue||'')+(a.rentalStart?'('+a.rentalStart+'~'+(a.rentalEnd||'')+')':'');
 const pfById=id=>(S.platforms||[]).find(p=>p.id===id)||null;
@@ -116,7 +117,7 @@ function fromRow(r){
   return{id:r.id,key:r.slot_key,date:r.event_date,meal:r.meal,slot:r.slot,company:r.company,userId:r.user_id,applicant:r.applicant||'',status:r.status,acad:r.acad,type:r.type,mode:r.mode,cat:r.category||'',
     leadItem:r.lead_item||'',item:r.item||'',title:r.title,topic:r.topic||'',speakers:Array.isArray(r.speakers)?r.speakers:[],recruit:r.recruit==null?'':String(r.recruit),surveyOn:!!r.survey_on,survey:r.survey||'',
     pm:r.pm||'',adjustNote:r.adjust_note||'',adminRegistered:!!r.admin_registered,priceList:r.price_list,vendorId:r.vendor_id==null?null:r.vendor_id,startTime:r.start_time||'',endTime:r.end_time||'',progress:r.progress||'진행예정',surveyStatus:r.survey_status||'',
-    venue:r.venue||'',rentalStart:r.rental_start||'',rentalEnd:r.rental_end||'',onsite:!!r.onsite_support,onsiteReason:r.onsite_reason||'',rebroadcast:!!r.rebroadcast_ok,surveyQ:Array.isArray(r.survey_questions)?r.survey_questions.map(x=>typeof x==='string'?{src:'custom',q:x}:x):[],platformId:r.platform_id==null?null:r.platform_id,adm};
+    venue:r.venue||'',rentalStart:r.rental_start||'',rentalEnd:r.rental_end||'',onsite:!!r.onsite_support,onsiteReason:r.onsite_reason||'',rebroadcast:!!r.rebroadcast_ok,surveyQ:Array.isArray(r.survey_questions)?r.survey_questions.map(x=>typeof x==='string'?{src:'custom',q:x}:x):[],sqConfirmed:!!r.survey_q_confirmed,sqConfirmedAt:r.survey_q_confirmed_at||'',sqConfirmedBy:r.survey_q_confirmed_by||'',platformId:r.platform_id==null?null:r.platform_id,adm};
 }
 function toRow(f,key){
   const [date,meal,n]=key.split('_');const p=calcPrice(f);
@@ -126,7 +127,7 @@ function toRow(f,key){
     venue:(f.venue||'').trim(),rental_start:f.rentalStart||'',rental_end:f.rentalEnd||'',onsite_support:!!f.onsite,onsite_reason:f.onsite?(f.onsiteReason||'').trim():'',rebroadcast_ok:!!f.rebroadcast,
     survey_questions:f.surveyOn?surveyQOut(f):[]};
 }
-function surveyQOut(f){return (f.surveyQ||[]).slice(0,SURVEY_Q[f.survey]||0).map(x=>x.src==='bank'?{src:'bank',id:x.id,group:x.group||null,q:x.q}:{src:'custom',q:(x.q||'').trim()}).filter(x=>x.q);}
+function surveyQOut(f){return (f.surveyQ||[]).slice(0,SURVEY_Q[f.survey]||0).map(x=>Object.assign(x.src==='bank'?{src:'bank',id:x.id,group:x.group||null,q:x.q}:{src:'custom',q:(x.q||'').trim()},x.edited?{edited:true}:{})).filter(x=>x.q);}
 function ensureSurveyQ(f){f.surveyQ=(f.surveyQ||[]).filter(x=>x&&x.q);}
 function speakersOut(f){
   const sym=isSympo(f);const out=[];
@@ -724,7 +725,7 @@ function detailHtml(){
   if(a.adjustNote)h+='<div class="note adj">'+esc(a.adjustNote)+'</div>';
   const sp=speakersText(a,'\n')||'-';
   const pf=pfFor(a.slot,a);
-  const rows=[['송출 플랫폼',pf?pf.name:'외부 플랫폼(미지정)'],['진행 시간',timeText(a)||'-'],['행사 장소',venueText(a)||'-']].concat(a.onsite?[['현장 지원',a.onsiteReason||'필요']]:[]).concat([['재송출 동의',a.rebroadcast?'동의':'미동의'],['웨비나 진행',a.progress],['설문 진행',surveyStText(a)],['학술 구분',a.acad],['회사',a.company],['신청자',a.applicant||'-'],['카테고리',catLabel(a.cat)||'-'],['리드 품목',a.leadItem||'-'],['품목',a.item||'-'],['행사명',a.title],['연제',a.topic||'-'],[isSympo(a)?'좌장 · 연자 · 주제':'연자 · 소속',sp],['모집 인원',a.recruit?fmtN(a.recruit)+'명':'-'],['심화설문',a.surveyOn?'신청 · '+a.survey:'미신청']]).concat(a.surveyQ&&a.surveyQ.length?[['설문 문항',a.surveyQ.map((q,i)=>(i+1)+'. '+sqText(q)+(q.src==='custom'?' (직접 입력)':'')).join('\n')]]:[]).concat([['담당PM',a.pm||'-']]);
+  const rows=[['송출 플랫폼',pf?pf.name:'외부 플랫폼(미지정)'],['진행 시간',timeText(a)||'-'],['행사 장소',venueText(a)||'-']].concat(a.onsite?[['현장 지원',a.onsiteReason||'필요']]:[]).concat([['재송출 동의',a.rebroadcast?'동의':'미동의'],['웨비나 진행',a.progress],['설문 진행',surveyStText(a)],['학술 구분',a.acad],['회사',a.company],['신청자',a.applicant||'-'],['카테고리',catLabel(a.cat)||'-'],['리드 품목',a.leadItem||'-'],['품목',a.item||'-'],['행사명',a.title],['연제',a.topic||'-'],[isSympo(a)?'좌장 · 연자 · 주제':'연자 · 소속',sp],['모집 인원',a.recruit?fmtN(a.recruit)+'명':'-'],['심화설문',a.surveyOn?'신청 · '+a.survey:'미신청']]).concat(a.surveyQ&&a.surveyQ.length?[['설문 문항',a.surveyQ.map((q,i)=>(i+1)+'. '+sqText(q)+(q.src==='custom'?' (직접 입력)':'')).join('\n')],['문항 확정',sqStateText(a)]]:[]).concat([['담당PM',a.pm||'-']]);
   if(isAdmin())rows.push(['진행업체',vendorName(a.vendorId)||'미배정']);
   h+='<dl class="kv">'+rows.map(r=>'<div><dt>'+r[0]+'</dt><dd>'+esc(r[1])+'</dd></div>').join('')+'</dl>';
   h+='<div class="note info" style="display:flex;justify-content:space-between;align-items:baseline;gap:8px"><span>예상 금액</span><b style="font-size:18px;font-variant-numeric:tabular-nums">'+p+'</b></div>';
@@ -823,9 +824,9 @@ async function adminSave(){
   }
   toast(ch?'저장했습니다. 신청자에게 알림이 갑니다.':'저장했습니다.');scheduleRefresh();
 }
-const FIELD_LABEL={status:'신청 상태',acad:'학술 구분',type:'유형',mode:'송출형태',category:'카테고리',lead_item:'리드 품목',item:'품목',title:'행사명',topic:'연제',speakers:'연자·좌장',recruit:'모집 인원',survey_on:'심화설문',survey:'설문 유형',survey_questions:'설문 문항',pm:'담당PM',adjust_note:'조정 메모',company:'회사',start_time:'시작 시간',end_time:'종료 시간',progress:'웨비나 진행',survey_status:'설문 진행',vendor_id:'진행업체',venue:'행사 장소',rental_start:'대관 시작',rental_end:'대관 종료',onsite_support:'현장 지원',onsite_reason:'현장 지원 사유',rebroadcast_ok:'재송출 동의',platform_id:'송출 플랫폼',price_list:'예상 금액',
+const FIELD_LABEL={status:'신청 상태',acad:'학술 구분',type:'유형',mode:'송출형태',category:'카테고리',lead_item:'리드 품목',item:'품목',title:'행사명',topic:'연제',speakers:'연자·좌장',recruit:'모집 인원',survey_on:'심화설문',survey:'설문 유형',survey_questions:'설문 문항',survey_q_confirmed:'설문 문항 확정',pm:'담당PM',adjust_note:'조정 메모',company:'회사',start_time:'시작 시간',end_time:'종료 시간',progress:'웨비나 진행',survey_status:'설문 진행',vendor_id:'진행업체',venue:'행사 장소',rental_start:'대관 시작',rental_end:'대관 종료',onsite_support:'현장 지원',onsite_reason:'현장 지원 사유',rebroadcast_ok:'재송출 동의',platform_id:'송출 플랫폼',price_list:'예상 금액',
   cid:'CID',manager:'행사 담당자',channel:'채널',place:'장소(관리자)',applicants:'신청자 수',attendees:'참석자 수',survey_participants:'설문 참여자 수',privacy:'개인정보동의',questions:'질문',replay:'다시보기',survey_paid:'심화설문 지급 여부',base_price:'기본 금액',survey_pay:'심화설문 지급',survey_bill:'심화설문 청구',final_price:'최종 금액',time_text:'시간(관리자)',survey_dist:'설문 배포',vendor:'업체',pm_internal:'PM(내부)'};
-const HIST_SKIP=new Set(['slot_key','user_id','applicant','admin_registered','event_date','meal','slot','created_at','id','application_id']);
+const HIST_SKIP=new Set(['survey_q_confirmed_at','survey_q_confirmed_by','slot_key','user_id','applicant','admin_registered','event_date','meal','slot','created_at','id','application_id']);
 function histVal(k,v){if(v==null||v==='')return'(빈칸)';if(k==='status')return ST[v]?ST[v].label:v;if(k==='platform_id'){const p=pfById(v);return p?p.name:String(v);}if(k==='vendor_id')return vendorName(v)||String(v);
   if(k==='speakers'&&Array.isArray(v))return v.map(x=>(x.role==='chair'?'[좌장] ':'')+(x.spk||'')+(x.aff?'('+x.aff+')':'')+(x.topic?' – '+x.topic:'')).join(', ')||'(없음)';
   if(Array.isArray(v))return v.map(x=>typeof x==='object'&&x?(x.q||JSON.stringify(x)):x).join(' / ')||'(없음)';if(typeof v==='boolean')return v?'예':'아니오';const t=typeof v==='object'?JSON.stringify(v):String(v);return t.length>120?t.slice(0,120)+'…':t;}
@@ -982,7 +983,7 @@ const COLS=[
  ['no.',(a,k,i)=>i+1],['상태',a=>ST[a.status].label],['웨비나 진행',a=>a.progress],['일시',a=>a.date],['시간',a=>timeText(a)||((a.meal==='L'?'점심':'저녁')+' '+a.slot+'번')],
  ['CID',a=>a.adm.cid],['설문 진행',a=>surveyStText(a)],['설문 배포',a=>a.adm.surveyDist],['유형',a=>a.type],['송출형태',a=>a.mode],['송출 플랫폼',a=>{const p=pfFor(a.slot,a);return p?p.name:'외부(미지정)';}],['진행업체',a=>vendorName(a.vendorId)||a.adm.vendor],['채널',a=>a.adm.channel],['장소·대관',a=>venueText(a)||a.adm.place],['현장 지원',a=>a.onsite?(a.onsiteReason||'필요'):''],['재송출 동의',a=>a.rebroadcast?'동의':'미동의'],['행사 담당자',a=>a.adm.manager],
  ['구분',a=>a.acad],['회사',a=>a.company],['카테고리',a=>catLabel(a.cat)],['리드 품목',a=>a.leadItem],['품목',a=>a.item],['PM(내부)',a=>a.adm.pmInternal],
- ['행사명',a=>a.title],['연제',a=>a.topic],['강사명(소속)',a=>speakersText(a,'; ')],['PM',a=>a.pm],['설문 유형',a=>a.surveyOn?a.survey:'미신청'],['설문 문항',a=>(a.surveyQ||[]).map((q,i)=>(i+1)+'. '+sqText(q)+(q.src==='custom'?'(직접 입력)':'')).join(' / ')],
+ ['행사명',a=>a.title],['연제',a=>a.topic],['강사명(소속)',a=>speakersText(a,'; ')],['PM',a=>a.pm],['설문 유형',a=>a.surveyOn?a.survey:'미신청'],['설문 문항',a=>(a.surveyQ||[]).map((q,i)=>(i+1)+'. '+sqText(q)+(q.src==='custom'?'(직접 입력)':'')).join(' / ')],['문항 확정',a=>sqStateText(a)],
  ['모집 인원',a=>nOrBlank(a.recruit)],['신청자 수',a=>nOrBlank(a.adm.applicants)],['참석자 수',a=>nOrBlank(a.adm.attendees)],['설문 참여자 수',a=>nOrBlank(a.adm.surveyParticipants)],
  ['개인정보동의',a=>a.adm.privacy],['질문',a=>a.adm.questions],['다시보기',a=>a.adm.replay],
  ['심화설문 지급 여부',a=>a.adm.surveyPaid],['기본 금액',a=>basePrice(a)],['심화설문 지급',a=>nOrBlank(a.adm.surveyPay)],['심화설문 청구',a=>nOrBlank(a.adm.surveyBill)],['최종 금액',a=>finalPrice(a)]
@@ -1059,6 +1060,13 @@ function openRecord(key){
     });
     h+='</div></div>';
   });
+  if(a.surveyOn){const nq=SURVEY_Q[a.survey]||0;const qs=a.surveyQ||[];
+    h+='<div class="sec"><h2>심화설문 문항 <span class="sqstate '+(a.sqConfirmed?'ok':'wait')+'">'+esc(sqStateText(a)||'해당 없음')+'</span></h2>'
+     +'<div style="font-size:13px;color:var(--ink-2)">설문 유형 <b>'+esc(a.survey||'-')+'</b>'+(nq?' · 주관식 '+nq+'문항':' · 주관식 문항 없음')+(a.sqConfirmed&&a.sqConfirmedAt?' · 확정 '+esc(fmtDate(a.sqConfirmedAt)):'')+'</div>';
+    if(nq&&!qs.length)h+='<div class="note info">PM이 아직 문항을 고르거나 입력하지 않았습니다.</div>';
+    qs.forEach((q,i)=>{h+='<div class="fld"><label for="rc-sq-'+i+'">'+(i+1)+'번 문항 <span class="sqsrc '+(q.src==='bank'?'b':'c')+'">'+(q.src==='bank'?'문항은행'+(q.id?' #'+q.id:''):'직접 입력')+'</span>'+(q.edited?' <span class="fhint">(관리자 수정)</span>':'')+'</label><textarea id="rc-sq-'+i+'" rows="2">'+esc(sqText(q))+'</textarea></div>';});
+    if(nq)h+='<label class="chk"><input type="checkbox" id="rc-sqc"'+(a.sqConfirmed?' checked':'')+(qs.length?'':' disabled')+'>이 문항으로 확정합니다</label><span class="fhint">문구를 고친 뒤 확정할 수 있습니다. PM이 문항을 바꾸면 확정이 자동으로 풀립니다.</span>';
+    h+='</div>';}
   h+='<div class="sec"><h2>신청 내용</h2><dl class="kv">'+[['카테고리',catLabel(a.cat)||'-'],['품목',a.item||'-'],['연제',a.topic||'-'],['강사명(소속)',speakersText(a,'\n')||'-'],['모집 인원',a.recruit?fmtN(a.recruit)+'명':'-'],['설문 유형',a.surveyOn?a.survey:'미신청'],['신청자',a.applicant||'-']].map(r=>'<div><dt>'+r[0]+'</dt><dd>'+esc(r[1])+'</dd></div>').join('')+'</dl></div>';
   h+='<div class="foot"><button type="button" class="btn primary" style="flex:1" data-act="saveRec">기록 저장</button><button type="button" class="btn" data-act="closeRec">닫기</button></div></div></div>';
   $('drawerHost').innerHTML=h;$('rc-st').focus();
@@ -1141,10 +1149,15 @@ async function saveRecord(){
   const vid=$('rc-vendor').value===''?null:Number($('rc-vendor').value);
   ADMF.forEach(([s,fs])=>fs.forEach(([id])=>{if(id==='vendor'){adm.vendor=vid?vendorName(vid):'';return;}const v=$('rc-'+id).value.trim();adm[ADMMAP[id]]=ADMNUM.has(id)?(v===''?null:Number(v)):v;}));
   const st=$('rc-st').value,note=$('rc-note').value.trim(),lead=$('rc-lead').value.trim(),pg=$('rc-pg').value,ss=$('rc-ss').value;
+  const sqUp={};
+  if(a.surveyOn&&(a.surveyQ||[]).length){
+    const nqs=a.surveyQ.map((q,i)=>{const el=$('rc-sq-'+i);const t=el?el.value.trim():sqText(q);return t===sqText(q)?q:Object.assign({},q,{q:t,edited:true});}).filter(q=>sqText(q));
+    if(JSON.stringify(nqs)!==JSON.stringify(a.surveyQ))sqUp.survey_questions=nqs;}
+  if($('rc-sqc')&&$('rc-sqc').checked!==a.sqConfirmed)sqUp.survey_q_confirmed=$('rc-sqc').checked;
   const r1=await sb.from('application_admin').upsert(adm);
   if(r1.error){toast(errMsg(r1.error,'기록을 저장하지 못했습니다.'));return;}
-  if(st!==a.status||note!==a.adjustNote||lead!==a.leadItem||vid!==a.vendorId||pg!==a.progress||ss!==a.surveyStatus){
-    const r2=await sb.from('applications').update({status:st,adjust_note:note,lead_item:lead,vendor_id:vid,progress:pg,survey_status:ss}).eq('id',a.id);
+  if(st!==a.status||note!==a.adjustNote||lead!==a.leadItem||vid!==a.vendorId||pg!==a.progress||ss!==a.surveyStatus||Object.keys(sqUp).length){
+    const r2=await sb.from('applications').update(Object.assign({status:st,adjust_note:note,lead_item:lead,vendor_id:vid,progress:pg,survey_status:ss},sqUp)).eq('id',a.id);
     if(r2.error){toast(errMsg(r2.error,'상태를 저장하지 못했습니다.'));return;}
   }
   toast('기록을 저장했습니다.');closeRecord();scheduleRefresh();

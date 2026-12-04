@@ -1,11 +1,12 @@
-// Edge Function: sync-survey-bank — 빌웨이 설문 관리자 문항은행 XML → survey_bank_items (클라이언트별 통째 교체)
-// pg_cron 이 매일 08:00(KST) 호출, 관리자 사이트 '지금 갱신' 버튼으로도 호출
-// 비밀값(Supabase → Edge Functions → Secrets):
-//   SURVEY_ADMIN_ID / SURVEY_ADMIN_PW  설문 관리자 전용(시스템용) 계정
-//   SURVEY_ADMIN_URL (선택, 기본 https://survey-admin.villeway.com)
+// Edge Function: sync-survey-bank — 심화설문 문항은행 수신 (사내 PC 수집 프로그램이 매일 XML 을 보내 줌)
+// 설문 관리자(survey-admin.villeway.com)는 해외 서버 접속을 막고 있어, 접속이 허용된 사내 PC 에서 XML 을 받아 여기로 보냄
+// 비밀값(Supabase → Edge Functions → Secrets): SURVEY_PUSH_KEY — 사내 PC 설치 시 만들어지는 수신 키
+// 요청(POST, 헤더 x-sync-key):
+//   {"action":"clients"}                          → 수집할 클라이언트 목록
+//   {"client_id":1,"pages":["<?xml ...>", ...]}    → 해당 클라이언트 문항 통째 교체
+//   {"action":"log","message":"..."}              → 수집 프로그램 오류 기록
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 
-const BASE = (Deno.env.get("SURVEY_ADMIN_URL") ?? "https://survey-admin.villeway.com").replace(/\/+$/, "") + "/data/v1";
 const json = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { "Content-Type": "application/json" } });
 
 function decode(s: string): string {
@@ -17,80 +18,40 @@ const tag = (b: string, t: string) => { const m = new RegExp(`<${t}>([\\s\\S]*?)
 const plain = (html: string) => decode(html.replace(/<br\s*\/?>/gi, "\n").replace(/<\/p>/gi, "\n").replace(/<[^>]+>/g, "")).replace(/\n{2,}/g, "\n").trim();
 
 function parse(xml: string) {
-  const root = /<questionBankItems([^>]*)>/.exec(xml);
-  if (!root) throw new Error("XML 형식이 아닙니다 (로그인 화면이 왔거나 주소가 바뀌었을 수 있음)");
-  const attr = (k: string) => Number((new RegExp(`${k}="(\\d+)"`).exec(root[1]) ?? [])[1] ?? 0);
-  const items = [...xml.matchAll(/<item>([\s\S]*?)<\/item>/g)].map((m) => ({
+  if (!/<questionBankItems[^>]*>/.test(xml)) throw new Error("XML 형식이 아닙니다 (설문 관리자 로그인 화면이 왔을 수 있음)");
+  return [...xml.matchAll(/<item>([\s\S]*?)<\/item>/g)].map((m) => ({
     id: Number(tag(m[1], "id")), groupId: tag(m[1], "groupId"), subject: tag(m[1], "subject").trim(),
     type: tag(m[1], "type"), description: plain(tag(m[1], "description")), active: tag(m[1], "active") !== "false",
   })).filter((x) => x.id && x.subject);
-  return { items, totalPages: attr("totalPages"), total: attr("totalElements") };
 }
 
-async function signIn(id: string, pw: string): Promise<string> {
-  const r = await fetch(`${BASE}/auth/sign-in`, {
-    method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json" },
-    body: JSON.stringify({ username: id, password: pw, adminId: id, adminPw: pw }),
-  });
-  const t = await r.text();
-  if (!r.ok) throw new Error(`설문 관리자 로그인 실패 (${r.status})`);
-  let j: any = {}; try { j = JSON.parse(t); } catch { /* ignore */ }
-  const d = j?.data ?? j;
-  if (d?.accessToken) return String(d.accessToken);
-  if (d?.secureToken) {
-    const c = await fetch(`${BASE}/auth/convert-secure-token`, {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ secureToken: d.secureToken }),
-    });
-    const cj: any = await c.json().catch(() => ({}));
-    const tok = cj?.data?.accessToken ?? cj?.accessToken;
-    if (tok) return String(tok);
-  }
-  throw new Error("설문 관리자 로그인 응답에서 인증 정보를 찾지 못했습니다");
-}
-
-async function fetchAll(token: string, clientId: number) {
-  const all: ReturnType<typeof parse>["items"] = [];
-  for (let page = 0; page < 50; page++) {
-    const r = await fetch(`${BASE}/question-bank-item/xml?clientId=${clientId}&status=active&size=100&page=${page}`, {
-      headers: { Authorization: token, Accept: "application/xml" },
-    });
-    if (!r.ok) throw new Error(`문항은행 XML 조회 실패 (clientId ${clientId}, ${r.status})`);
-    const p = parse(await r.text());
-    all.push(...p.items);
-    if (page + 1 >= (p.totalPages || 1) || p.items.length === 0) break;
-  }
-  return all;
-}
-
-Deno.serve(async () => {
+Deno.serve(async (req) => {
+  const key = Deno.env.get("SURVEY_PUSH_KEY");
+  if (!key) return json({ error: "SURVEY_PUSH_KEY 미설정" }, 500);
+  if (req.method !== "POST" || req.headers.get("x-sync-key") !== key) return json({ error: "인증 실패" }, 401);
   const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
   const log = (client_id: number | null, ok: boolean, message: string, items = 0) =>
-    db.from("survey_sync_log").insert({ client_id, ok, items, message: message.slice(0, 500) });
+    db.from("survey_sync_log").insert({ client_id, ok, items, message: String(message).slice(0, 500) });
 
-  // 짧은 시간 중복 호출 방지(2분)
-  const { data: last } = await db.from("survey_sync_log").select("created_at").order("id", { ascending: false }).limit(1);
-  if (last?.[0] && Date.now() - new Date(last[0].created_at).getTime() < 120000) return json({ skipped: "최근 2분 안에 갱신함" });
+  let body: any = {};
+  try { body = await req.json(); } catch { return json({ error: "요청 형식 오류" }, 400); }
 
-  const id = Deno.env.get("SURVEY_ADMIN_ID"), pw = Deno.env.get("SURVEY_ADMIN_PW");
-  if (!id || !pw) { await log(null, false, "SURVEY_ADMIN_ID / SURVEY_ADMIN_PW 미설정"); return json({ error: "계정 미설정" }, 500); }
-
-  const { data: clients } = await db.from("survey_clients").select("client_id,company").eq("active", true).order("client_id");
-  let token: string;
-  try { token = await signIn(id, pw); } catch (e) { await log(null, false, String((e as Error).message)); return json({ error: String(e) }, 500); }
-
-  const result: Record<string, unknown> = {};
-  for (const c of clients ?? []) {
-    try {
-      const items = await fetchAll(token, c.client_id);
-      // 0건이면 기존 문항을 지우지 않음 (일시 오류 대비)
-      if (!items.length) { await log(c.client_id, false, "가져온 문항이 0건이라 기존 문항을 유지했습니다"); result[c.company] = 0; continue; }
-      const { data: n, error } = await db.rpc("replace_survey_bank", { p_client: c.client_id, p_items: items });
-      if (error) throw new Error(error.message);
-      result[c.company] = n;
-    } catch (e) {
-      await log(c.client_id, false, String((e as Error).message));
-      result[c.company] = "실패";
-    }
+  if (body.action === "clients") {
+    const { data } = await db.from("survey_clients").select("client_id,company").eq("active", true).order("client_id");
+    return json({ clients: data ?? [] });
   }
-  return json({ ok: true, result });
+  if (body.action === "log") { await log(body.client_id ?? null, false, "[사내 PC] " + (body.message ?? "")); return json({ ok: true }); }
+
+  const cid = Number(body.client_id);
+  if (!cid || !Array.isArray(body.pages)) return json({ error: "client_id, pages 필요" }, 400);
+  try {
+    const items = body.pages.flatMap((p: string) => parse(String(p)));
+    if (!items.length) { await log(cid, false, "받은 문항이 0건이라 기존 문항을 유지했습니다"); return json({ ok: false, items: 0 }); }
+    const { data: n, error } = await db.rpc("replace_survey_bank", { p_client: cid, p_items: items });
+    if (error) throw new Error(error.message);
+    return json({ ok: true, items: n });
+  } catch (e) {
+    await log(cid, false, (e as Error).message);
+    return json({ error: (e as Error).message }, 500);
+  }
 });

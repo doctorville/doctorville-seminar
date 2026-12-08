@@ -4,6 +4,7 @@
 // 요청(POST, 헤더 x-sync-key):
 //   {"action":"clients"}                          → 수집할 클라이언트 목록
 //   {"client_id":1,"pages":["<?xml ...>", ...]}    → 해당 클라이언트 문항 통째 교체
+//   {"action":"groups","client_id":1,"groups":[{"id":31,"name":"..."}]} → 문항 그룹 이름
 //   {"action":"log","message":"..."}              → 수집 프로그램 오류 기록
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 
@@ -39,6 +40,14 @@ Deno.serve(async (req) => {
   if (body.action === "clients") {
     const { data } = await db.from("survey_clients").select("client_id,company").eq("active", true).order("client_id");
     return json({ clients: data ?? [] });
+  }
+  if (body.action === "groups") {
+    const gid = Number(body.client_id);
+    const groups = Array.isArray(body.groups) ? body.groups.filter((g: any) => g && /^\d+$/.test(String(g.id))).map((g: any) => ({ id: Number(g.id), name: String(g.name ?? "").slice(0, 200) })) : [];
+    if (!gid || !groups.length) return json({ ok: false, groups: 0 });
+    const { data: n, error } = await db.rpc("replace_survey_groups", { p_client: gid, p_groups: groups });
+    if (error) { await log(gid, false, "그룹 이름 저장 실패: " + error.message); return json({ error: error.message }, 500); }
+    return json({ ok: true, groups: n });
   }
   if (body.action === "log") { await log(body.client_id ?? null, false, "[사내 PC] " + (body.message ?? "")); return json({ ok: true }); }
 

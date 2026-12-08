@@ -685,3 +685,57 @@ aside.panel#panel:not(.on){transition:transform .28s cubic-bezier(.2,.8,.2,1),vi
 #panel .db .btn.dashed{all:unset;cursor:pointer;align-self:flex-start;color:var(--brand);font-weight:700;font-size:13px;padding:4px 0}
 #panel .db .btn.dashed:focus-visible{outline:2px solid var(--brand)}
 #panel .sprow .no{background:none;color:var(--brand);font-weight:700}
+/* 심층 피드백 문항 고르기 — 큰 창 (12/08) */
+.sqpw-scrim{display:grid;place-items:center;justify-content:center;align-content:center;grid-template-columns:min(1040px,100%);padding:24px;background:rgba(15,36,56,.32)}
+.sqpw{width:min(1040px,100%);height:min(780px,calc(100vh - 48px));background:#fff;border-radius:24px;box-shadow:0 24px 70px rgba(15,36,56,.3);display:flex;flex-direction:column;overflow:hidden}
+.sqpw-h{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding:20px 24px 12px}
+.sqpw-h h2{margin:0;font-size:19px;font-weight:700;letter-spacing:-.025em}
+.sqpw-h .when{color:var(--brand);font-weight:700;font-size:14px;margin-top:2px}
+.sqpw .ic{width:36px;height:36px;border-radius:50%}
+.sqpw-s{padding:0 24px 14px}
+.sqpw .sch{width:100%;height:44px;border:1px solid transparent;border-radius:11px;background:var(--tint);padding:0 14px;font-weight:600;font-size:14px;box-sizing:border-box}
+.sqpw .sch:focus{outline:0;border-color:var(--brand)}
+.sqpw-b{flex:1;min-height:0;display:grid;grid-template-columns:260px minmax(0,1fr);border-top:1px solid var(--line)}
+.sqpw-g{min-height:0;overflow-y:auto;border-right:1px solid var(--line);padding:12px 10px;scrollbar-width:thin}
+.sqpw-gt{font-size:12px;font-weight:700;color:var(--mute);padding:0 8px 6px}
+#sqpG{display:flex;flex-direction:column;gap:2px}
+#sqpG button{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:8px;padding:9px 12px;border-radius:10px;font-size:13.5px;font-weight:600;color:#4c657c;cursor:pointer}
+#sqpG button span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#sqpG button b{font-size:12px;font-weight:600;color:var(--mute)}
+#sqpG button:hover{background:var(--tint);color:var(--ink)}
+#sqpG button[aria-pressed="true"]{background:var(--ink);color:#fff}#sqpG button[aria-pressed="true"] b{color:#c9d8e8}
+#sqpG button:focus-visible{outline:2px solid var(--brand);outline-offset:-2px}
+.sqpw-l{min-height:0;overflow-y:auto;background:var(--tint);padding:16px 20px 20px;display:flex;flex-direction:column;gap:12px;scrollbar-width:thin}
+.sqpw .pkl{display:flex;flex-direction:column;gap:7px}
+.sqpw .sqgh{font-size:14px;font-weight:700;color:var(--ink);padding:10px 2px 1px}.sqpw .sqgh:first-child{padding-top:0}
+.sqpw .sqpi{display:flex;gap:11px;align-items:flex-start;background:#fff;border:0;border-radius:12px;padding:12px 14px;font-size:13.5px;cursor:pointer}
+.sqpw .sqpi.on{box-shadow:inset 0 0 0 1.5px var(--brand)}.sqpw .sqpi.on .sqpq{font-weight:600}
+.sqpw .sqpi input{appearance:none;-webkit-appearance:none;width:18px;height:18px;border-radius:6px;border:0;box-shadow:inset 0 0 0 1.5px #a9bacb;background:#fff;margin:1px 0 0;flex:none;cursor:pointer}
+.sqpw .sqpi input:checked{box-shadow:none;background:var(--brand) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18' fill='none' stroke='white' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 9.3l2.8 2.7L13 6.5'/%3E%3C/svg%3E") center/18px no-repeat}
+.sqpw .sqpi input:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.sqpw .sqpd{display:block;margin-top:3px;font-size:12px;color:var(--mute)}
+.sqpw #sqpSel{background:#fff;border-radius:12px;padding:10px 14px}
+.sqpw #sqpSel:empty{display:none}
+.sqpw .sqhead{font-size:13px;color:#466078}
+.sqpw .sqlist{margin:6px 0 0;padding-left:18px;display:flex;flex-direction:column;gap:4px;font-size:13px}
+.sqpw .sqlist .linkbtn{margin-left:6px}
+.sqpw-f{display:flex;align-items:flex-end;gap:16px;padding:14px 24px 18px;border-top:1px solid var(--line)}
+.sqpw-new{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
+.sqpw-new .l{font-size:13px;color:#466078;font-weight:500}
+.sqpw-nr{display:flex;gap:8px;align-items:stretch}
+.sqpw-nr textarea{flex:1;min-width:0;height:48px;min-height:48px;border:1px solid transparent;border-radius:11px;background:var(--tint);padding:12px 14px;font-size:14px;resize:vertical;box-sizing:border-box}
+.sqpw-nr textarea:focus{outline:0;border-color:var(--brand)}
+.sqpw .add{all:unset;cursor:pointer;padding:0 14px;border-radius:11px;background:var(--brand-soft);color:var(--brand);font-weight:700;font-size:13.5px;display:grid;place-items:center;white-space:nowrap}
+.sqpw .add:focus-visible{outline:2px solid var(--brand)}
+.sqpw-a{display:flex;gap:8px;flex:none}
+.sqpw .go1{height:48px;padding:0 26px;border-radius:13px;font-size:15px}
+.sqpw .go2{height:48px;padding:0 16px;background:none;color:var(--mute);font-weight:600}
+@media (max-width:760px){
+  .sqpw-scrim{padding:0;align-content:end;grid-template-columns:100%}
+  .sqpw{height:94vh;border-radius:24px 24px 0 0}
+  .sqpw-b{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr)}
+  .sqpw-g{border-right:0;border-bottom:1px solid var(--line);max-height:132px;padding:8px 12px}
+  .sqpw-gt{display:none}#sqpG{flex-direction:row;flex-wrap:wrap;gap:6px}#sqpG button{padding:6px 11px;border-radius:15px;background:var(--tint)}
+  .sqpw-f{flex-direction:column;align-items:stretch}.sqpw-a{justify-content:flex-end}
+}
+.sqpw .sqpm{display:block;margin-top:3px;font-size:12px;color:var(--mute)}

@@ -480,10 +480,10 @@ function weeksOf(y,m){
     if(!cur||w===1){cur=[null,null,null,null,null];weeks.push(cur);}cur[w-1]=dt;}
   return weeks;
 }
-function pfMark(n,a){if(Number(n)<=3)return'<i class="lg" aria-hidden="true"></i>';const p=pfFor(n,a);if(p&&p.logo_url)return'<img class="pfl" src="'+esc(p.logo_url)+'" alt="" title="'+esc(p.name)+'">';return IC.ex;}
+function pfMark(n,a){if(Number(n)<=3||Number(n)>5)return'<i class="lg" aria-hidden="true"></i>';const p=pfFor(n,a);if(p&&p.logo_url)return'<img class="pfl" src="'+esc(p.logo_url)+'" alt="" title="'+esc(p.name)+'">';return IC.ex;}
 function bar(ds,meal,n,past){
   const key=ds+'_'+meal+'_'+n,a=S.apps[key],F=S.filt||'all',c=n===4?' n4':'',taken=S.locks.has(key);
-  const pf=pfFor(n,a),pfName=n<=3?'닥터빌':(pf?pf.name:'외부 플랫폼');
+  const pf=pfFor(n,a),pfName=n<=3?'닥터빌':n>5?'관리자 추가 일정':(pf?pf.name:'외부 플랫폼');
   if(a){
     const own=!isAdmin()&&!isVendor();
     const pg={'취소':'취소','연기':'연기','진행완료':'완료'}[a.progress]||'';
@@ -516,10 +516,14 @@ function renderCal(){
     h+='<div class="cd'+f+(past?' shut':'')+(sd===ds?' sel':'')+'"><div class="ch0"><b>'+dt.getDate()+'</b><small>'+(ds===todayStr?'오늘':'')+'</small></div>';
     ['L','D'].forEach(m=>{const n=leftDv(ds,m);
       h+='<div class="mh '+m+'">'+(m==='L'?'점심':'저녁')+(past||isVendor()?'':'<small class="'+(n?'':'full')+'">'+(n?n+'자리':'닥터빌 마감')+'</small>')+'</div>';
-      for(let k=1;k<=5;k++)h+=bar(ds,m,k,past);});
+      for(let k=1;k<=5;k++)h+=bar(ds,m,k,past);
+      if(isAdmin())for(let k=6;k<=9;k++)if(S.apps[ds+'_'+m+'_'+k])h+=bar(ds,m,k,past);});
     h+='</div>';
   }));
   el.innerHTML=h;
+  if(isAdmin()){let wx=$('wkx');if(!wx){wx=document.createElement('div');wx.id='wkx';wx.className='wkx';el.parentNode.after(wx);}
+    const wk=Object.keys(S.apps).filter(k=>{const d=new Date(k.slice(0,10)+'T00:00:00');return d.getFullYear()===S.y&&d.getMonth()===S.m&&(d.getDay()===0||d.getDay()===6);}).sort((a,b)=>sortKey(a)<sortKey(b)?-1:1);
+    wx.innerHTML=wk.length?'<div class="wkh">주말 일정 <span>관리자만 보입니다</span></div>'+wk.map(k=>{const [ds,m,n]=k.split('_');return '<div class="wkr"><span class="wkd">'+esc(dLabel(ds))+'</span>'+bar(ds,m,Number(n),ds<todayStr)+'</div>';}).join(''):'';}
 }
 function blankForm(key){
   const meal=key.split('_')[1],n=Number(key.split('_')[2]);
@@ -563,7 +567,7 @@ function renderPanel(){
 }
 function detailShell(){
   const a=S.apps[S.sel];const tg='<span class="tag2 '+(a.status==='ok'?'ok':a.status==='adj'?'adj':'wt')+'">'+ST[a.status].label+'</span>';
-  return '<div class="dt"><div class="r">'+tg+xBtn()+'</div><h2>'+esc(a.title)+'</h2><div class="when">'+esc(dLabel(S.sel.slice(0,10)))+' '+(S.sel.split('_')[1]==='L'?'점심':'저녁')+(timeText(a)?' '+esc(timeText(a)):'')+' · '+(a.slot>3?'외부 플랫폼 단독':'닥터빌')+'</div></div><div class="db">'+detailHtml()+'</div>';
+  return '<div class="dt"><div class="r">'+tg+xBtn()+'</div><h2>'+esc(a.title)+'</h2><div class="when">'+esc(dLabel(S.sel.slice(0,10)))+' '+(S.sel.split('_')[1]==='L'?'점심':'저녁')+(timeText(a)?' '+esc(timeText(a)):'')+' · '+(a.slot>5?'관리자 추가 일정':a.slot>3?'외부 플랫폼 단독':'닥터빌')+'</div></div><div class="db">'+detailHtml()+'</div>';
 }
 function weekStrip(){
   const [ds]=S.sel.split('_');const d0=new Date(ds+'T00:00:00');const mon=new Date(d0);mon.setDate(d0.getDate()-((d0.getDay()+6)%7));

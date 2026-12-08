@@ -212,7 +212,7 @@ async function refreshApps(){
   if(isVendor()){
     const [a,l]=await Promise.all([sb.rpc('vendor_seminars'),fetchAll(()=>sb.from('slot_locks').select('slot_key').order('slot_key'))]);
     if(a.error||l.error){toast('일정 데이터를 불러오지 못했습니다. 새로고침해 주세요.');return;}
-    S.apps={};a.data.forEach(r=>{S.apps[r.slot_key]=fromVendorRow(r);});
+    S.apps={};a.data.forEach(r=>{if(r.progress!=='취소')S.apps[r.slot_key]=fromVendorRow(r);});
     S.locks=new Set(l.data.map(x=>x.slot_key));
     if(S.view!=='app')return;
     if(S.tab==='cal'){renderCal();renderSummary();if(S.sel)selectSlot(S.sel);}else if(S.tab==='mine')renderMine();
@@ -227,7 +227,7 @@ async function refreshApps(){
   if(S.tab==='cal'){renderCal();renderSummary();
     if(S.sel){const was=prev[S.sel],now=S.apps[S.sel];
       if(S.mode==='form'&&!S.editing&&(now||S.locks.has(S.sel)))selectSlot(S.sel);
-      else if(S.mode!=='form'&&JSON.stringify(was)!==JSON.stringify(now))selectSlot(S.sel);}}
+      else if(S.mode!=='form'&&JSON.stringify(was)!==JSON.stringify(now)){if(was&&!now)closePanel();else selectSlot(S.sel);}}}
   else if(S.tab==='mine')renderMine();
   else if(S.tab==='all'&&!S.drawer)renderLedger();
 }
@@ -473,7 +473,7 @@ function renderLegend(){
 }
 function renderSummary(){
   const el=$('summary');if(!el)return;
-  const c={req:0,rev:0,ok:0,adj:0};Object.values(S.apps).forEach(a=>{if(c[a.status]!=null)c[a.status]++;});
+  const c={req:0,rev:0,ok:0,adj:0};Object.values(S.apps).forEach(a=>{if(a.progress!=='취소'&&c[a.status]!=null)c[a.status]++;});
   el.innerHTML='<span class="sl">'+(isAdmin()?'전체':isVendor()?'배정':'내 회사')+'</span>'+['req','rev','adj','ok'].map(k=>'<span>'+ST[k].label+' <b>'+c[k]+'</b></span>').join('');
 }
 function weeksOf(y,m){
@@ -524,7 +524,7 @@ function renderCal(){
   }));
   el.innerHTML=h;
   if(isAdmin()){let wx=$('wkx');if(!wx){wx=document.createElement('div');wx.id='wkx';wx.className='wkx';el.parentNode.after(wx);}
-    const wk=Object.keys(S.apps).filter(k=>{const d=new Date(k.slice(0,10)+'T00:00:00');return d.getFullYear()===S.y&&d.getMonth()===S.m&&(d.getDay()===0||d.getDay()===6);}).sort((a,b)=>sortKey(a)<sortKey(b)?-1:1);
+    const wk=Object.keys(S.apps).filter(k=>{const d=new Date(k.slice(0,10)+'T00:00:00');return S.apps[k].progress!=='취소'&&d.getFullYear()===S.y&&d.getMonth()===S.m&&(d.getDay()===0||d.getDay()===6);}).sort((a,b)=>sortKey(a)<sortKey(b)?-1:1);
     wx.innerHTML=wk.length?'<div class="wkh">주말 일정 <span>관리자만 보입니다</span></div>'+wk.map(k=>{const [ds,m,n]=k.split('_');return '<div class="wkr"><span class="wkd">'+esc(dLabel(ds))+'</span>'+bar(ds,m,Number(n),ds<todayStr)+'</div>';}).join(''):'';}
 }
 function blankForm(key){
@@ -924,7 +924,8 @@ async function adminSave(){
     const r=await sb.from('applications').update({status:st,adjust_note:note,progress:pg,survey_status:ss,vendor_id:vid,platform_id:pfv}).eq('id',a.id);
     if(r.error){toast(errMsg(r.error,'저장하지 못했습니다. 다시 시도하세요.'));return;}
   }
-  toast(ch?'저장했습니다. 신청자에게 알림이 갑니다.':'저장했습니다.');scheduleRefresh();
+  const cx=pg!==a.progress&&(pg==='취소'||a.progress==='취소');if(cx)closePanel();
+  toast(cx?(pg==='취소'?'취소 처리했습니다. 달력에서 빠지고 전체 신청 현황에서 관리합니다.':'취소를 되돌려 원래 자리에 다시 표시합니다.'):(ch?'저장했습니다. 신청자에게 알림이 갑니다.':'저장했습니다.'));scheduleRefresh();
 }
 const FIELD_LABEL={status:'신청 상태',acad:'학술 구분',type:'유형',mode:'송출형태',category:'카테고리',lead_item:'리드 품목',item:'품목',title:'행사명',topic:'연제',speakers:'연자·좌장',recruit:'모집 인원',survey_on:'심층 피드백',survey:'설문 유형',survey_questions:'설문 문항',survey_q_confirmed:'설문 문항 확정',pm:'담당PM',adjust_note:'조정 메모',company:'회사',start_time:'시작 시간',end_time:'종료 시간',progress:'웨비나 진행',survey_status:'설문 진행',vendor_id:'진행업체',venue:'행사 장소',rental_start:'대관 시작',rental_end:'대관 종료',onsite_support:'현장 지원',onsite_reason:'현장 지원 사유',rebroadcast_ok:'재송출 동의',platform_id:'송출 플랫폼',price_list:'예상 금액',
   cid:'CID',manager:'행사 담당자',channel:'채널',place:'장소(관리자)',applicants:'신청자 수',attendees:'참석자 수',survey_participants:'설문 참여자 수',privacy:'개인정보동의',questions:'질문',replay:'다시보기',survey_paid:'심층 피드백 지급 여부',base_price:'기본 금액',survey_pay:'심층 피드백 지급',survey_bill:'심층 피드백 청구',final_price:'최종 금액',time_text:'시간(관리자)',survey_dist:'설문 배포',vendor:'업체',pm_internal:'PM(내부)'};
@@ -1043,6 +1044,7 @@ async function saveProgress(){
   const a=S.apps[S.sel];const pg=$('pg-sel').value;if(pg===a.progress){toast('바뀐 내용이 없습니다.');return;}
   const r=await sb.rpc('set_progress',{p_slot_key:S.sel,p_progress:pg});
   if(r.error){toast(errMsg(r.error,'진행 상태를 바꾸지 못했습니다.'));return;}
+  if(pg==='취소'){closePanel();toast('취소로 바꿨습니다. 취소된 일정은 달력에서 빠지고 운영팀이 관리합니다.');scheduleRefresh();return;}
   a.progress=pg;renderPanel();renderCal();toast('진행 상태를 '+pg+'(으)로 바꿨습니다. 운영팀에 알림이 갑니다.');scheduleRefresh();
 }
 async function doCancel(){

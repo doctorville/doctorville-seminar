@@ -205,10 +205,12 @@ async function loadBank(){
 const clientOf=co=>(S.sbClients||[]).find(c=>c.company===co&&c.active);
 async function loadVendors(){const r=await sb.from('vendors').select('*').order('name');if(!r.error)S.vendors=r.data;}
 const vendorName=(id)=>{const v=S.vendors.find(x=>x.id===id);return v?v.name:'';};
+/* Supabase는 한 번에 최대 1,000행만 돌려주므로 1,000행씩 나눠서 모두 불러옴 */
+async function fetchAll(mk){let out=[];for(let i=0;i<100000;i+=1000){const r=await mk().range(i,i+999);if(r.error)return r;out=out.concat(r.data||[]);if(!r.data||r.data.length<1000)break;}return {data:out,error:null};}
 async function refreshApps(){
   if(!S.me)return;
   if(isVendor()){
-    const [a,l]=await Promise.all([sb.rpc('vendor_seminars'),sb.from('slot_locks').select('slot_key').limit(10000)]);
+    const [a,l]=await Promise.all([sb.rpc('vendor_seminars'),fetchAll(()=>sb.from('slot_locks').select('slot_key').order('slot_key'))]);
     if(a.error||l.error){toast('일정 데이터를 불러오지 못했습니다. 새로고침해 주세요.');return;}
     S.apps={};a.data.forEach(r=>{S.apps[r.slot_key]=fromVendorRow(r);});
     S.locks=new Set(l.data.map(x=>x.slot_key));
@@ -217,7 +219,7 @@ async function refreshApps(){
     return;
   }
   const sel=isAdmin()?'*, application_admin(*)':'*';
-  const [a,l]=await Promise.all([sb.from('applications').select(sel).order('event_date').limit(5000),sb.from('slot_locks').select('slot_key').limit(10000)]);
+  const [a,l]=await Promise.all([fetchAll(()=>sb.from('applications').select(sel).order('event_date').order('slot_key')),fetchAll(()=>sb.from('slot_locks').select('slot_key').order('slot_key'))]);
   if(a.error||l.error){toast('일정 데이터를 불러오지 못했습니다. 새로고침해 주세요.');return;}
   const prev=S.apps;S.apps={};a.data.forEach(r=>{S.apps[r.slot_key]=fromRow(r);});
   S.locks=new Set(l.data.map(x=>x.slot_key));

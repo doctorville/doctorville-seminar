@@ -552,21 +552,19 @@ function priceHtml(){
 }
 function opt(list,v){return list.map(x=>'<option'+(x===v?' selected':'')+'>'+esc(x)+'</option>').join('');}
 function xBtn(){return '<button type="button" class="ic" data-act="closePanel" aria-label="닫기">'+IC.x+'</button>';}
-function closePanel(){S.sqp=null;if(S.memDrawer==='sqp')S.memDrawer=null;S.sel=null;S.mode=null;S.form=null;S.editing=false;S.err='';S.step=1;S.maxStep=1;S.confirmCancel=false;renderPanel();renderCal();}
+function closePanel(){if(S.memDrawer==='sqp'){S.memDrawer=null;$('drawerHost').innerHTML='';}S.sqp=null;S.sel=null;S.mode=null;S.form=null;S.editing=false;S.err='';S.step=1;S.maxStep=1;S.confirmCancel=false;renderPanel();renderCal();}
 function renderPanel(){
   const el=$('panel');if(!el)return;const sc=$('pscrim');
   const on=!!S.sel;el.classList.toggle('on',on);if(sc)sc.classList.toggle('on',on);el.inert=!on;
   if(!on){el.innerHTML='';return;}
   const old=el.querySelector('.db');const k=S.sel+'|'+S.mode+'|'+(S.sqp?'sqp':(S.step||1));const keep=old&&old.dataset.k===k?old.scrollTop:0;
   let h;
-  if(S.mode==='form'&&S.sqp)h=sqpHtml();
-  else if(S.mode==='form')h=formHtml();
+  if(S.mode==='form')h=formHtml();
   else if(S.mode==='detail')h=detailShell();
   else h='<div class="dt"><div class="r"><h2>세미나 확정</h2>'+xBtn()+'</div><div class="when">'+esc(slotLabel(S.sel))+'</div></div><div class="db"><div class="center"><strong>다른 소속의 일정입니다</strong><span>상세 내용은 공개되지 않습니다.</span></div></div>';
   el.innerHTML=h;
   const db=el.querySelector('.db');if(db){db.dataset.k=k;db.scrollTop=keep;}
-  if(S.mode==='form'&&S.sqp)renderSqpList();
-  else if(S.mode==='form')syncTbar();
+  if(S.mode==='form')syncTbar();
   else if(S.mode==='detail'&&isAdmin()&&$('histBox'))loadHistory();
 }
 function detailShell(){
@@ -959,24 +957,27 @@ function openSqp(){
   const lead=(f.leadItem||'').trim().toLowerCase();
   const def=lead?(labs.find(l=>l.toLowerCase()===lead)||labs.find(l=>l.toLowerCase().includes(lead)||lead.includes(l.toLowerCase()))||''):'';
   S.sqp={sel:f.surveyQ.slice(0,n).map(x=>Object.assign({},x)),q:'',g:def,n,labs};S.memDrawer='sqp';
-  renderPanel();const q=$('sqp-q')||$('sqp-new');q&&q.focus({preventScroll:true});
+  $('drawerHost').innerHTML=sqpHtml();renderSqpList();const q=$('sqp-q')||$('sqp-new');q&&q.focus({preventScroll:true});
 }
 function sqpHtml(){
   const f=S.form,p=S.sqp,co=sqpCompany(),cl=clientOf(co);
-  return '<div class="dt"><div class="r"><div class="bk"><button type="button" class="ic" data-act="closeRec" aria-label="신청으로 돌아가기">'+IC.l+'</button><h2>문항 고르기</h2></div>'+xBtn()+'</div>'
-   +'<div class="when">'+esc(f.survey)+', 주관식 '+p.n+'개'+(co?' · '+esc(co):'')+'</div>'
-   +(cl?'<input class="sch" id="sqp-q" type="search" aria-label="문항 검색" placeholder="문항 검색 (예: 처방, 환자)" autocomplete="off" value="'+esc(p.q)+'"><div class="grp" id="sqpG" role="group" aria-label="품목"></div>':'')+'</div>'
-   +'<div class="db">'+(cl?'':'<small class="hint">'+esc(co||'이 회사')+'는 문항은행이 연결되어 있지 않습니다. 아래에 문항을 직접 입력해 주세요.</small>')
-   +'<div id="sqpSel"></div><div id="sqpList" class="pkl" role="list"></div>'
-   +'<div class="f"><label class="l" for="sqp-new">원하는 문항이 없으면 직접 입력</label><textarea id="sqp-new" placeholder="새 주관식 문항"></textarea><button type="button" class="add" data-act="sqpAdd">+ 이 문항 추가</button><small class="hint">직접 입력한 문항은 신청 저장 시 세미나 신청 DB에 기록되어 관리자가 확인합니다.</small></div></div>'
-   +'<div class="df"><button type="button" class="go1" data-act="sqpDone" id="sqpDoneBtn">선택 완료</button><button type="button" class="go2" data-act="closeRec">취소</button></div>';
+  return '<div class="scrim sqpw-scrim" id="scrim"><div class="sqpw" role="dialog" aria-modal="true" aria-labelledby="sqpw-t">'
+   +'<div class="sqpw-h"><div><h2 id="sqpw-t">심층 피드백 문항 고르기</h2><div class="when">'+esc(f.survey)+', 주관식 '+p.n+'개'+(co?' · '+esc(co):'')+'</div></div><button type="button" class="ic" data-act="closeRec" aria-label="닫기">'+IC.x+'</button></div>'
+   +(cl?'<div class="sqpw-s"><input class="sch" id="sqp-q" type="search" aria-label="문항 검색" placeholder="문항 검색 (예: 처방, 환자)" autocomplete="off" value="'+esc(p.q)+'"></div>':'')
+   +'<div class="sqpw-b">'+(cl?'<nav class="sqpw-g" aria-label="품목"><div class="sqpw-gt">품목</div><div id="sqpG" role="group" aria-label="품목"></div></nav>':'')
+   +'<div class="sqpw-l">'+(cl?'':'<small class="hint">'+esc(co||'이 회사')+'는 문항은행이 연결되어 있지 않습니다. 아래에 문항을 직접 입력해 주세요.</small>')
+   +'<div id="sqpSel"></div><div id="sqpList" class="pkl" role="list"></div></div></div>'
+   +'<div class="sqpw-f"><div class="sqpw-new"><label class="l" for="sqp-new">원하는 문항이 없으면 직접 입력</label><div class="sqpw-nr"><textarea id="sqp-new" placeholder="새 주관식 문항 (직접 입력한 문항은 관리자가 확인합니다)"></textarea><button type="button" class="add" data-act="sqpAdd">+ 추가</button></div></div>'
+   +'<div class="sqpw-a"><button type="button" class="go2" data-act="closeRec">취소</button><button type="button" class="go1" data-act="sqpDone" id="sqpDoneBtn">선택 완료</button></div></div>'
+   +'</div></div>';
 }
 function renderSqpList(){
   const p=S.sqp;if(!p)return;const co=sqpCompany(),cl=clientOf(co);
   const q=p.q.trim().toLowerCase();const picked=k=>p.sel.some(x=>(x.src==='bank'?'b'+x.id:'c'+x.q)===k);
   let rows=[];
   const gEl=$('sqpG');if(gEl&&cl){const all=S.sbItems.filter(x=>x.client_id===cl.client_id);const cnt=l=>all.filter(x=>sqLabel(cl.client_id,x.group_id)===l).length;
-    gEl.innerHTML=[['','전체 ('+all.length+')']].concat((p.labs||[]).map(l=>[l,esc(l)+' ('+cnt(l)+')']),[['custom','직접 입력 문항']]).map(([v,t])=>'<button type="button" data-sqg="'+esc(v)+'" aria-pressed="'+(p.g===v)+'">'+t+'</button>').join('');}
+    gEl.innerHTML=[['','전체',all.length]].concat((p.labs||[]).map(l=>[l,esc(l),cnt(l)]),[['custom','직접 입력 문항','']]).map(([v,t,c])=>'<button type="button" data-sqg="'+esc(v)+'" aria-pressed="'+(p.g===v)+'"><span>'+t+'</span>'+(c!==''?'<b>'+c+'</b>':'')+'</button>').join('');
+    const on=gEl.querySelector('[aria-pressed="true"]');if(on&&!gEl.dataset.sc){on.scrollIntoView({block:'nearest'});gEl.dataset.sc='1';}}
   if(p.g!=='custom'&&cl)rows=S.sbItems.filter(x=>x.client_id===cl.client_id&&(!p.g||sqLabel(cl.client_id,x.group_id)===p.g)&&(!q||(x.subject+' '+x.description).toLowerCase().includes(q))).map(x=>({k:'b'+x.item_id,src:'bank',id:x.item_id,group:x.group_id,lab:sqLabel(cl.client_id,x.group_id),q:x.subject,d:x.description,t:QTYPE[x.qtype]||x.qtype,meta:'#'+x.item_id}));
   if(p.g!=='custom'&&cl)rows.sort((a,b)=>a.lab.localeCompare(b.lab,'ko'));
   if(!p.g||p.g==='custom'){const own=[...new Map(S.bank.filter(b=>b.company===co&&(!q||b.question.toLowerCase().includes(q))).map(b=>[b.question,b])).values()];

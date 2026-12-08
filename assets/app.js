@@ -552,24 +552,26 @@ function priceHtml(){
 }
 function opt(list,v){return list.map(x=>'<option'+(x===v?' selected':'')+'>'+esc(x)+'</option>').join('');}
 function xBtn(){return '<button type="button" class="ic" data-act="closePanel" aria-label="닫기">'+IC.x+'</button>';}
-function closePanel(){S.sel=null;S.mode=null;S.form=null;S.editing=false;S.err='';S.step=1;S.maxStep=1;S.confirmCancel=false;renderPanel();renderCal();}
+function closePanel(){S.sqp=null;if(S.memDrawer==='sqp')S.memDrawer=null;S.sel=null;S.mode=null;S.form=null;S.editing=false;S.err='';S.step=1;S.maxStep=1;S.confirmCancel=false;renderPanel();renderCal();}
 function renderPanel(){
   const el=$('panel');if(!el)return;const sc=$('pscrim');
   const on=!!S.sel;el.classList.toggle('on',on);if(sc)sc.classList.toggle('on',on);el.inert=!on;
   if(!on){el.innerHTML='';return;}
-  const old=el.querySelector('.db');const k=S.sel+'|'+S.mode+'|'+(S.step||1);const keep=old&&old.dataset.k===k?old.scrollTop:0;
+  const old=el.querySelector('.db');const k=S.sel+'|'+S.mode+'|'+(S.sqp?'sqp':(S.step||1));const keep=old&&old.dataset.k===k?old.scrollTop:0;
   let h;
-  if(S.mode==='form')h=formHtml();
+  if(S.mode==='form'&&S.sqp)h=sqpHtml();
+  else if(S.mode==='form')h=formHtml();
   else if(S.mode==='detail')h=detailShell();
   else h='<div class="dt"><div class="r"><h2>세미나 확정</h2>'+xBtn()+'</div><div class="when">'+esc(slotLabel(S.sel))+'</div></div><div class="db"><div class="center"><strong>다른 소속의 일정입니다</strong><span>상세 내용은 공개되지 않습니다.</span></div></div>';
   el.innerHTML=h;
   const db=el.querySelector('.db');if(db){db.dataset.k=k;db.scrollTop=keep;}
-  if(S.mode==='form')syncTbar();
+  if(S.mode==='form'&&S.sqp)renderSqpList();
+  else if(S.mode==='form')syncTbar();
   else if(S.mode==='detail'&&isAdmin()&&$('histBox'))loadHistory();
 }
 function detailShell(){
   const a=S.apps[S.sel];const tg='<span class="tag2 '+(a.status==='ok'?'ok':a.status==='adj'?'adj':'wt')+'">'+ST[a.status].label+'</span>';
-  return '<div class="dt"><div class="r">'+tg+xBtn()+'</div><h2>'+esc(a.title)+'</h2><div class="when">'+esc(dLabel(S.sel.slice(0,10)))+' '+(S.sel.split('_')[1]==='L'?'점심':'저녁')+(timeText(a)?' '+esc(timeText(a)):'')+' · '+(a.slot>5?'관리자 추가 일정':a.slot>3?'외부 플랫폼 단독':'닥터빌')+'</div></div><div class="db">'+detailHtml()+'</div>';
+  return '<div class="dt"><div class="r">'+tg+xBtn()+'</div><h2>'+esc(a.title)+'</h2><div class="when">'+esc(dLabel(S.sel.slice(0,10)))+' '+(S.sel.split('_')[1]==='L'?'점심':'저녁')+(timeText(a)?' '+esc(timeText(a)):'')+' · '+(a.slot>5?'관리자 추가 일정':a.slot>3?'외부 플랫폼 단독':'닥터빌')+'</div></div><div class="db">'+detailHtml()+'</div><div class="df"><button type="button" class="go1" data-act="closePanel">확인</button></div>';
 }
 function weekStrip(){
   const [ds]=S.sel.split('_');const d0=new Date(ds+'T00:00:00');const mon=new Date(d0);mon.setDate(d0.getDate()-((d0.getDay()+6)%7));
@@ -821,8 +823,8 @@ function detailHtml(){
   const a=S.apps[S.sel];const st=ST[a.status];
   const p=a.acad==='비학술'?'산정 제외':(a.priceList!=null?won(a.priceList):'별도 협의');
   const cur=STATUS_ORDER.indexOf(a.status);
-  let h='<div class="pb"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="stbadge p-'+a.status+'">'+st.label+'</span><span style="color:var(--ink-2);font-size:13px">'+esc(a.acad)+' · '+esc(a.type)+' · '+esc(a.mode)+'</span>'+(a.adminRegistered?'<span class="tag adm">관리자 등록</span>':'')+'</div>';
-  h+='<div class="steps">'+STATUS_ORDER.map((k,i)=>{let on=i<=cur;if(a.status==='ok'&&k==='adj')on=false;return '<div class="s'+(i===cur?' cur':'')+'"><span class="c'+(on?' p-'+k:'')+'"'+(on?' style="border-color:transparent"':'')+'>'+(i+1)+'</span>'+ST[k].label+'</div>';}).join('')+'</div>';
+  let h='<div class="pb"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="meta">'+esc(a.acad)+' · '+esc(a.type)+' · '+esc(a.mode)+'</span>'+(a.adminRegistered?'<span class="tag adm">관리자 등록</span>':'')+'</div>';
+  {const ord=STATUS_ORDER.filter(k=>k!=='adj'||a.status==='adj');const ci=ord.indexOf(a.status);h+='<div class="prog">'+ord.map((k,i)=>'<span class="'+(i<=ci?'p':'')+(i===ci?' c':'')+'">'+ST[k].label+'</span>').join('')+'</div>';}
   if(a.adjustNote)h+='<div class="note adj">'+esc(a.adjustNote)+'</div>';
   const sp=speakersText(a,'\n')||'-';
   const pf=pfFor(a.slot,a);
@@ -957,16 +959,17 @@ function openSqp(){
   const lead=(f.leadItem||'').trim().toLowerCase();
   const def=lead?(labs.find(l=>l.toLowerCase()===lead)||labs.find(l=>l.toLowerCase().includes(lead)||lead.includes(l.toLowerCase()))||''):'';
   S.sqp={sel:f.surveyQ.slice(0,n).map(x=>Object.assign({},x)),q:'',g:def,n,labs};S.memDrawer='sqp';
-  $('drawerHost').innerHTML='<div class="scrim" id="scrim"><div class="drawer sqp" role="dialog" aria-modal="true" aria-labelledby="sqp-t">'
-   +'<div class="dh2"><div><div style="font-size:12px;color:var(--accent);font-weight:500">'+esc(co||'회사 미지정')+' · '+esc(f.survey)+' 주관식 '+n+'문항</div><div id="sqp-t" style="font-size:17px;font-weight:700">심층 피드백 문항 선택</div></div><button type="button" class="iconbtn" data-act="closeRec" aria-label="닫기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>'
-   +'<div class="sec">'+(cl?'<div class="row2"><div class="fld"><label for="sqp-q">문항 검색</label><input id="sqp-q" type="search" placeholder="예) 처방, 환자군, 도입" autocomplete="off"></div>'
-      +'</div><div class="fld"><span class="l">품목별 문항</span><div class="ch sqg" id="sqpG" role="group" aria-label="품목"></div></div>'
-      +'<span class="fhint">빌웨이 설문 관리자 문항은행 · 매일 오전 8시 갱신</span>'
-     :'<div class="note info">'+esc(co||'이 회사')+'는 문항은행이 연결되어 있지 않습니다. 아래에 문항을 직접 입력해 주세요.</div>')
-   +'<div id="sqpSel"></div><div id="sqpList" class="sqplist" role="list"></div>'
-   +'<div class="fld"><label for="sqp-new">원하는 문항이 없으면 직접 입력</label><textarea id="sqp-new" placeholder="새 주관식 문항을 입력하세요"></textarea><button type="button" class="btn sm" style="align-self:flex-start" data-act="sqpAdd">+ 직접 입력 문항 추가</button><span class="fhint">직접 입력한 문항은 신청 저장 시 세미나 신청 DB에 기록되어 관리자가 확인합니다.</span></div>'
-   +'</div><div class="foot"><button type="button" class="btn primary" style="flex:1" data-act="sqpDone" id="sqpDoneBtn">선택 완료</button><button type="button" class="btn" data-act="closeRec">취소</button></div></div></div>';
-  renderSqpList();const q=$('sqp-q')||$('sqp-new');q&&q.focus();
+  renderPanel();const q=$('sqp-q')||$('sqp-new');q&&q.focus({preventScroll:true});
+}
+function sqpHtml(){
+  const f=S.form,p=S.sqp,co=sqpCompany(),cl=clientOf(co);
+  return '<div class="dt"><div class="r"><div class="bk"><button type="button" class="ic" data-act="closeRec" aria-label="신청으로 돌아가기">'+IC.l+'</button><h2>문항 고르기</h2></div>'+xBtn()+'</div>'
+   +'<div class="when">'+esc(f.survey)+', 주관식 '+p.n+'개'+(co?' · '+esc(co):'')+'</div>'
+   +(cl?'<input class="sch" id="sqp-q" type="search" aria-label="문항 검색" placeholder="문항 검색 (예: 처방, 환자)" autocomplete="off" value="'+esc(p.q)+'"><div class="grp" id="sqpG" role="group" aria-label="품목"></div>':'')+'</div>'
+   +'<div class="db">'+(cl?'':'<small class="hint">'+esc(co||'이 회사')+'는 문항은행이 연결되어 있지 않습니다. 아래에 문항을 직접 입력해 주세요.</small>')
+   +'<div id="sqpSel"></div><div id="sqpList" class="pkl" role="list"></div>'
+   +'<div class="f"><label class="l" for="sqp-new">원하는 문항이 없으면 직접 입력</label><textarea id="sqp-new" placeholder="새 주관식 문항"></textarea><button type="button" class="add" data-act="sqpAdd">+ 이 문항 추가</button><small class="hint">직접 입력한 문항은 신청 저장 시 세미나 신청 DB에 기록되어 관리자가 확인합니다.</small></div></div>'
+   +'<div class="df"><button type="button" class="go1" data-act="sqpDone" id="sqpDoneBtn">선택 완료</button><button type="button" class="go2" data-act="closeRec">취소</button></div>';
 }
 function renderSqpList(){
   const p=S.sqp;if(!p)return;const co=sqpCompany(),cl=clientOf(co);
@@ -1055,7 +1058,7 @@ async function doCancel(){
 }
 function vendorDetailHtml(){
   const a=S.apps[S.sel];const st=ST[a.status];
-  let h='<div class="pb"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="stbadge p-'+a.status+'">'+st.label+'</span><span style="color:var(--ink-2);font-size:13px">'+esc(a.acad)+' · '+esc(a.type)+' · '+esc(a.mode)+'</span></div>';
+  let h='<div class="pb"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="meta">'+esc(a.acad)+' · '+esc(a.type)+' · '+esc(a.mode)+'</span></div>';
   if(a.adjustNote)h+='<div class="note adj">'+esc(a.adjustNote)+'</div>';
   const sp=speakersText(a,'\n')||'-';
   const rows=[['회사',a.company],['행사명',a.title],['연제',a.topic||'-'],[isSympo(a)?'좌장 · 연자 · 주제':'연자 · 소속',sp],['카테고리',catLabel(a.cat)||'-'],['리드 품목',a.leadItem||'-'],['품목',a.item||'-'],['모집 인원',a.recruit?fmtN(a.recruit)+'명':'-'],['심층 피드백',a.surveyOn?'신청 · '+a.survey:'미신청'],['신청 PM',a.pm||'-'],

@@ -739,3 +739,73 @@ aside.panel#panel:not(.on){transition:transform .28s cubic-bezier(.2,.8,.2,1),vi
   .sqpw-f{flex-direction:column;align-items:stretch}.sqpw-a{justify-content:flex-end}
 }
 .sqpw .sqpm{display:block;margin-top:3px;font-size:12px;color:var(--mute)}
+/* ===== 달력 UI 보완 (12/09 요청: 시안과 맞춤) ===== */
+/* ② 선택된 메뉴: 양끝 둥근 흰 버튼, 남색 글자, 그림자 없음 */
+.nav button{height:42px;padding:0 14px;border-radius:21px;font-weight:500;color:var(--ink)}
+.nav button:hover{background:rgba(255,255,255,.45)}
+.nav button[aria-current]{background:#fff;color:var(--ink);font-weight:700;box-shadow:none}
+.nav .cnt{background:var(--ink);color:#fff;height:20px;min-width:20px;border-radius:10px;display:grid;place-items:center;padding:0 6px}
+/* ⑧ 내 정보: 흰 상자 없이 파란 원 + 흰 글자 */
+.me{background:none;padding:0 10px;border-radius:0}
+.me>i{width:38px;height:38px;background:var(--brand);color:#fff;font-weight:700}
+.me b{font-size:14px}.me span{font-size:12.5px}
+/* ③ 연월 제목 */
+main .top h1{font-size:25px;font-weight:700;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+/* ④ 보기 버튼: 하나씩 떨어진 둥근 버튼, 선택은 남색 */
+.filt{background:none;padding:0;border-radius:0;gap:6px}
+.filt button{height:34px;padding:0 15px;border-radius:17px;background:var(--tint);color:var(--mute);font-weight:600;font-size:13px;box-shadow:none;display:inline-flex;align-items:center}
+.filt button[aria-pressed="true"]{background:var(--ink);color:#fff;box-shadow:none}
+.leg i,.lgd{width:18px;height:12px;border-radius:4px}
+.cbar{margin-bottom:18px}
+/* ⑤ 요일 줄: 가운데 정렬, 흰 배경, 남색 밑줄, 달력 바깥 테두리 없음 */
+.cal2{border:0;border-radius:0;overflow:visible}
+.cw{background:#fff;text-align:center;padding:8px 0 7px;border-bottom:1.5px solid var(--ink);font-weight:700;font-size:14px;color:var(--ink)}
+.cw+.cw{border-left:0}
+.cd{border-top:0;border-bottom:1px solid var(--line);padding:7px 5px 8px;gap:0}
+.cd:not(.mo1){border-left:1px solid var(--line)}
+.cd.off{background:#f8fafb}
+.cd.sel{background:#f3f8fd;box-shadow:none}.cd.sel .ch0 b{color:var(--brand)}
+/* ⑦ 날짜와 칸 크기 */
+.ch0{justify-content:space-between;padding:0 6px 1px}
+.ch0 b{font-size:16px;font-weight:700;font-variant-numeric:tabular-nums}
+.ch0 small{font-size:12px;color:var(--mute);font-weight:500}
+.cd.shut .ch0 b,.cd.off .ch0 b{color:#7f91a3;font-weight:500}
+.mh{font-size:12px;padding:5px 6px 3px}.mh.D{margin-top:0}
+.mh small{font-size:11.5px;font-weight:500;color:var(--mute)}.mh small.full{color:var(--down);font-weight:600}
+.ev{height:24px;border:0;border-radius:6px;padding:0 6px;margin-bottom:2px;gap:5px;font-size:12px}
+.ev .h{font-weight:600}.ev .y{opacity:.85;font-weight:400}
+.ev .st{order:9;background:none;padding:0;font-size:11px;font-weight:700}
+.ev.n4{margin-top:5px}
+/* ⑥ 확정: 테두리 없이 배경색만 / 확정 전: 흰 바탕 + 얇은 선 */
+.ev.m-L{background:var(--lun);color:var(--lun-ink);border:0}
+.ev.m-D{background:var(--din);color:var(--din-ink);border:0}
+.ev.m-L.w{background:#fff;box-shadow:inset 0 0 0 1px var(--lun-ln)}
+.ev.m-D.w{background:#fff;box-shadow:inset 0 0 0 1px var(--din-ln)}
+.ev.w .st{background:none}
+button.ev.m-L:hover{background:#cdeee2;filter:none}button.ev.m-D:hover{background:#cfe0f6;filter:none}
+button.ev.m-L.w:hover{background:#f1fbf7}button.ev.m-D.w:hover{background:#f2f7fd}
+.ev.on{box-shadow:0 0 0 2px var(--brand)}
+/* ① 빈자리·다른 칸: 테두리 없이 로고와 글자만 */
+.ev.s-emp{border:0;background:transparent;color:#54697d;font-weight:500}
+button.ev.s-emp:hover,.ev.s-emp.on{background:var(--brand);color:#fff;box-shadow:none}
+button.ev.s-emp:hover svg.ex,.ev.s-emp.on svg.ex{stroke:#fff}
+button.ev.s-emp:hover .lg,.ev.s-emp.on .lg{background-color:#fff;box-shadow:0 0 0 2px #fff;border-radius:4px}
+.ev.s-oth{border:0;background:#f3f5f7;color:#6b7d8f}
+.ev.s-oth .lg,.ev.s-no .lg{filter:grayscale(1);opacity:.45}.ev.s-oth svg.ex,.ev.s-no svg.ex{opacity:.6}
+.ev.s-no{border:0;background:transparent;color:#6f8193}
+.ev.dim{opacity:.18}
+/* 칸이 좁으면 두 줄: 윗줄 로고·시간·유형·상태, 아랫줄 회사·품목 */
+@media (max-width:1439px){
+  .ev .y{display:inline}
+  .ev.i{display:grid;grid-template-columns:auto auto minmax(0,1fr) auto;grid-template-rows:17px 17px;align-content:center;align-items:center;column-gap:4px;row-gap:1px;height:42px;line-height:17px}
+  .ev.i .y{overflow:hidden}
+  .ev.i .st{order:0;grid-row:1;grid-column:4}
+  .ev.i .t{grid-row:2;grid-column:1/-1}
+}
+@media (max-width:1040px){
+  .cd{padding:6px 2px 7px}.ch0,.mh{padding-left:4px;padding-right:4px}
+  .ev{gap:4px;padding:0 5px;font-size:11.5px;letter-spacing:-.03em}
+  .cal2 .lg,.cal2 svg.ex{width:14px;height:13px}
+  .me{padding:0}
+}
+@media (max-width:760px){.me>i{display:grid;width:32px;height:32px}}

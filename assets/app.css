@@ -809,3 +809,7 @@ button.ev.s-emp:hover .lg,.ev.s-emp.on .lg{background-color:#fff;box-shadow:0 0 
   .me{padding:0}
 }
 @media (max-width:760px){.me>i{display:grid;width:32px;height:32px}}
+/* 12/17 시트 반영 (관리자 달력) */
+.shsync{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--mute)}
+.shsync .shinfo{max-width:320px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media (max-width:760px){.shsync{flex-basis:100%}}

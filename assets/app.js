@@ -447,7 +447,7 @@ async function logout(){
 /* ---------- calendar ---------- */
 function renderApp(){
   if(S.tab==='cal'){
-    $('main').innerHTML='<div class="top"><h1 id="mlabel"></h1><div class="ar"><button type="button" class="ic" data-act="prevM" aria-label="이전 달">'+IC.l+'</button><button type="button" class="ic" data-act="nextM" aria-label="다음 달">'+IC.r+'</button></div><div class="sumline" id="summary"></div></div>'
+    $('main').innerHTML='<div class="top"><h1 id="mlabel"></h1><div class="ar"><button type="button" class="ic" data-act="prevM" aria-label="이전 달">'+IC.l+'</button><button type="button" class="ic" data-act="nextM" aria-label="다음 달">'+IC.r+'</button></div><div class="sumline" id="summary"></div>'+(isAdmin()?'<div class="shsync" id="shsync"></div>':'')+'</div>'
     +'<div class="cbar">'+(isVendor()?'':'<div class="filt" role="group" aria-label="골라 보기" id="filt"></div>')+'<div class="leg" id="legend"></div></div>'
     +'<div class="calscroll"><div class="cal2" id="cal"></div></div>'
     +'<div class="pscrim" id="pscrim"></div><aside class="panel" id="panel" role="dialog" aria-modal="true" aria-label="세미나 신청 · 상세" inert></aside>';
@@ -459,13 +459,39 @@ function renderApp(){
     +'<div class="summary" id="summary"></div>'
     +'<div class="split"><section class="calbox" aria-label="세미나 달력"><div class="legend" id="legend"></div><div class="calscroll"><div class="grid" id="cal"></div></div></section>'
     +'<aside class="panel" id="panel" aria-live="polite"></aside></div>';
-    renderLegend();renderSummary();renderCal();renderPanel();
+    renderLegend();renderSummary();renderCal();renderPanel();if(isAdmin()){renderSheetSync();loadSheetRun();}
   }else if(S.tab==='mine')renderMine();
   else if(S.tab==='all')renderLedgerShell();
   else if(S.tab==='members')renderMembersShell();
   else if(S.tab==='vendors')renderVendorsPage();
   else if(S.tab==='survey'){renderSurveyPage();loadBank();loadSyncLog();}
   else renderNoti();
+}
+/* ---------- 구글 시트 → 사이트 반영 (관리자) ---------- */
+async function loadSheetRun(){if(!isAdmin())return;const r=await sb.from('sheet_import_runs').select('id,status,added,skipped,result,created_at,finished_at,manual').order('id',{ascending:false}).limit(1);if(!r.error){S.shRun=r.data[0]||null;renderSheetSync();}}
+function renderSheetSync(){
+  const el=$('shsync');if(!el)return;const r=S.shRun;let info;
+  const ft=v=>{const t=new Date(v);return (t.getMonth()+1)+'/'+t.getDate()+' '+String(t.getHours()).padStart(2,'0')+':'+String(t.getMinutes()).padStart(2,'0');};
+  if(S.shBusy)info='시트에서 가져오는 중…';
+  else if(!r)info='매일 09:00 자동 반영';
+  else if(r.status==='done')info='마지막 반영 '+ft(r.finished_at||r.created_at)+' · 신규 '+r.added+'건';
+  else if(r.status==='error')info='반영 실패 '+ft(r.finished_at||r.created_at)+(r.result&&r.result.error?' ('+esc(r.result.error)+')':'');
+  else info='반영 중…';
+  el.innerHTML='<span class="shinfo" title="구글 시트에 새로 적은 일정을 가져옵니다. 매일 오전 9시에 자동으로 반영됩니다.">'+info+'</span><button type="button" class="btn sm" data-act="sheetImport"'+(S.shBusy?' disabled':'')+'>시트 반영</button>';
+}
+async function sheetImport(){
+  if(S.shBusy)return;S.shBusy=true;renderSheetSync();
+  try{
+    const s=await sb.rpc('sheet_import_start');if(s.error)throw s.error;
+    let res=null;
+    for(let i=0;i<30;i++){await new Promise(r=>setTimeout(r,3000));const c=await sb.rpc('sheet_import_check',{p_id:s.data});if(c.error)throw c.error;res=c.data;if(res&&res.status!=='pending')break;}
+    if(!res||res.status==='pending')toast('시트 응답이 늦어지고 있습니다. 잠시 후 다시 확인하세요.');
+    else if(res.status==='error')toast('시트 반영 실패: '+((res.result&&res.result.error)||'알 수 없는 오류'));
+    else{const rs=res.result||{},ns=(rs.nospace||[]).length,fl=(rs.failed||[]).length;
+      toast('시트 반영 완료 · 신규 '+res.added+'건'+(ns?' · 빈 자리 없음 '+ns+'건':'')+(fl?' · 등록 실패 '+fl+'건':''));
+      if(res.added)await refreshApps();}
+  }catch(e){toast('시트 반영 실패: '+(e.message||e));}
+  S.shBusy=false;await loadSheetRun();
 }
 function renderLegend(){
   const el=$('legend');if(!el)return;
@@ -1566,6 +1592,7 @@ document.addEventListener('click',async(e)=>{
   else if(a==='coChange'){S.su.coSel='';S.su.coMode='search';renderCoPicker();$('su-co-q')&&$('su-co-q').focus();}
   else if(a==='closePanel')closePanel();
   else if(a==='fnext')fNext();
+  else if(a==='sheetImport')sheetImport();
   else if(a==='prevM'){S.m--;if(S.m<0){S.m=11;S.y--;}renderCal();}
   else if(a==='nextM'){S.m++;if(S.m>11){S.m=0;S.y++;}renderCal();}
   else if(a==='alPrev'){S.al.m--;if(S.al.m<0){S.al.m=11;S.al.y--;}renderLedgerShell();}
